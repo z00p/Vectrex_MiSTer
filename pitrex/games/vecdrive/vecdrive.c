@@ -85,6 +85,17 @@ void v_printString(int8_t x, int8_t y, char *string, uint8_t textSize, uint8_t b
 #define FORK_DMAX   2.0f          /* branch centre offset at the end (road widths) */
 #define FORK_WARN   250           /* segments ahead at which the banner appears */
 #define FINISH_RUN  30
+/* editions (19 Nov 2026): one engine, the edition chosen at build time. -DVD_EDITION_GATOR builds "VecDrive: Gator
+   Highway XII", a Florida edition with its own themes and a fifth phase where all routes meet (phase 4 ends in a merge,
+   not a fork). The default build is VecDrive, unchanged. */
+#ifdef VD_EDITION_GATOR
+#define N_PHASES    5
+#else
+#define N_PHASES    4
+#endif
+#define FORK_PHASES 4             /* phases 1 .. FORK_PHASES-1 end at a fork */
+#define VD_STR2(x)  #x
+#define VD_STR(x)   VD_STR2(x)
 /* checkpoint race (the default since 10 Nov 2026; until then the -DVD_CHECKPOINT build): after the split the two
    roads bend apart over a quiet stretch with little scenery, the next phase starts and its allowance is added at a
    checkpoint gantry a little way in. -DVD_NOCHECKPOINT builds the earlier race: the allowance comes at the fork. */
@@ -95,10 +106,26 @@ void v_printString(int8_t x, int8_t y, char *string, uint8_t textSize, uint8_t b
 #define DIVERGE_MAX 12.0f         /* branch offset at its end: the other road is off screen */
 #define CHECK_SEG   36            /* checkpoint gantry, segments into the new phase */
 
-enum { SEA, DESERT, CITY, FOREST, CANYON, ALPINE, LAKESIDE, VOLCANO, NEON, N_THEMES };
+/* looks: VecDrive's themes, which also own the sky silhouettes, road shapes and roadside styles */
+enum { SEA, DESERT, CITY, FOREST, CANYON, ALPINE, LAKESIDE, VOLCANO, NEON, N_LOOKS };
+#ifdef VD_EDITION_GATOR
+/* Gator Highway's themes. Until each has its own shapes it borrows a VecDrive look (th_look) */
+enum { G_CAUSEWAY, G_GLADES, G_NEONSTRIP, G_OVERSEAS, G_SPACE, G_COASTER, G_HURRICANE, G_KEYS, G_SKYLINE, G_STRIP, N_THEMES };
+static const char *theme_name[N_THEMES] = {
+	"SUNSET CAUSEWAY", "EVERGLADES", "NEON STRIP", "OVERSEAS HIGHWAY", "SPACE COAST", "COASTER PARK",
+	"HURRICANE RUN", "KEYS FINISH", "SKYLINE NIGHT", "THE STRIP"
+};
+static const unsigned char th_look[N_THEMES] = {
+	SEA, LAKESIDE, NEON, SEA, DESERT, CITY, FOREST, SEA, CITY, NEON
+};
+#define LOOK(t) (th_look[t])
+#else
+#define N_THEMES N_LOOKS
+#define LOOK(t) (t)
 static const char *theme_name[N_THEMES] = {
 	"SEA", "DESERT", "CITY", "FOREST", "CANYON", "ALPINE", "LAKESIDE", "VOLCANO", "NEON NIGHT"
 };
+#endif
 enum { OBJ_NONE, OBJ_PALM, OBJ_ROUND, OBJ_CACTUS, OBJ_ROCK, OBJ_LAMP, OBJ_PINE, OBJ_SNOWPINE,
        OBJ_PILLAR, OBJ_REED, OBJ_POST, OBJ_LAVA, OBJ_NEON, OBJ_POPLAR, OBJ_BIRCH, OBJ_PARASOL, OBJ_GRASS, OBJ_HUT,
        OBJ_TOWER, OBJ_FORKSIGN, OBJ_FINISH, OBJ_CHECK, OBJ_PORTAL };
@@ -109,7 +136,12 @@ enum { OBJ_NONE, OBJ_PALM, OBJ_ROUND, OBJ_CACTUS, OBJ_ROCK, OBJ_LAMP, OBJ_PINE, 
    gentle bend; ribs every 4 segments, two wall lines and roof lights rush past inside, the sky shows only through
    the far mouth, and no roadside scenery stands near either mouth */
 enum { TUN_NONE, TUN_ROCK, TUN_DECK };
+#ifdef VD_EDITION_GATOR
+static const unsigned char th_tun[N_THEMES] = {   /* an underpass on SKYLINE NIGHT only, for now */
+	TUN_NONE, TUN_NONE, TUN_NONE, TUN_NONE, TUN_NONE, TUN_NONE, TUN_NONE, TUN_NONE, TUN_DECK, TUN_NONE };
+#else
 static const unsigned char th_tun[N_THEMES] = { TUN_NONE, TUN_NONE, TUN_DECK, TUN_NONE, TUN_ROCK, TUN_ROCK, TUN_NONE, TUN_ROCK, TUN_NONE };
+#endif
 #define TUN_LEN_ROCK 105          /* segments, a multiple of 4 plus 1 so the far mouth is a rib: ~2 s at full speed */
 #define TUN_LEN_DECK 41
 #define TUN_W        1.6f         /* wall half width, road half widths */
@@ -118,10 +150,23 @@ static int tun_a, tun_b, tun_kind;   /* this phase's tunnel: segments [tun_a, tu
 
 /* phase lattice: phase 1 has one position (SEA), phase 2 two, phases 3 and 4
    three; where left / right leads is in next_pos() */
+#ifdef VD_EDITION_GATOR
+/* left runs wild (swamp, sea, the Keys), right runs neon (strip, coaster, skyline); SPACE COAST in the middle
+   is reachable from both, and phase 5 has one position: every route of phase 4 merges into it (next_pos) */
+static const unsigned char lat_theme[N_PHASES][3] = {
+	{ G_CAUSEWAY },
+	{ G_GLADES, G_NEONSTRIP },
+	{ G_OVERSEAS, G_SPACE, G_COASTER },
+	{ G_KEYS, G_HURRICANE, G_SKYLINE },
+	{ G_STRIP }
+};
+static const float ph_time[N_PHASES + 1] = { 0, 45, 40, 40, 40, 40 };
+#else
 static const unsigned char lat_theme[4][3] = {
 	{ SEA }, { DESERT, FOREST }, { CANYON, CITY, ALPINE }, { LAKESIDE, VOLCANO, NEON }
 };
 static const float ph_time[5] = { 0, 45, 40, 40, 40 };     /* allowance per phase, seconds */
+#endif
 
 typedef struct { float curve, y, fork; signed char side; unsigned char obj, theme, lat; } seg_t;   /* lat: 0 near the road, 1, 2 set back */
 typedef struct { float z, x, speed; int truck; } car_t;
@@ -215,7 +260,7 @@ static const spec_t sp_neon[] = {  /* flat city night, sharp S-bends */
 static const spec_t sp_calm[] = {  /* transition zones: level-ish ground */
 	{15,40,15,0,1}, {15,40,15,15,-1}, {15,40,15,-15,1}, {15,40,15,0,-1} };
 #define SPECS(a) a, (int)(sizeof a / sizeof a[0])
-static const struct { const spec_t *s; int n; } th_spec[N_THEMES] = {
+static const struct { const spec_t *s; int n; } th_spec[N_LOOKS] = {
 	{ SPECS(sp_sea) }, { SPECS(sp_desert) }, { SPECS(sp_city) }, { SPECS(sp_forest) },
 	{ SPECS(sp_canyon) }, { SPECS(sp_alpine) }, { SPECS(sp_lake) }, { SPECS(sp_volcano) },
 	{ SPECS(sp_neon) }
@@ -227,7 +272,7 @@ static const struct { const spec_t *s; int n; } th_spec[N_THEMES] = {
 /* depth 1: objects stand at three distances from the road (close, middle, set back), mixing tall, medium and
    low kinds (SEA first, z00p 8 Nov; every theme since 9 Nov). An odd count of kinds lets each one turn up on
    both sides. Some kinds keep their place: huts and mesas set back, lamps, posts and signs at the kerb. */
-static const struct { unsigned char spacing, n, kind[5]; signed char dash, kerb; unsigned char depth; } th_style[N_THEMES] = {
+static const struct { unsigned char spacing, n, kind[5]; signed char dash, kerb; unsigned char depth; } th_style[N_LOOKS] = {
 	/* SEA      */ { 5, 5, { OBJ_PALM, OBJ_PARASOL, OBJ_GRASS, OBJ_PALM, OBJ_HUT }, 3, -1, 1 },
 	/* DESERT   */ { 6, 5, { OBJ_CACTUS, OBJ_ROCK, OBJ_GRASS, OBJ_CACTUS, OBJ_ROCK }, 7, -1, 1 },   /* grass = dry scrub */
 	/* CITY     */ { 4, 5, { OBJ_LAMP, OBJ_TOWER, OBJ_LAMP, OBJ_ROUND, OBJ_TOWER }, 3,  7, 1 },   /* lamps, office towers behind */
@@ -267,25 +312,25 @@ static void build_phase(int theme, int prev_t, int phase)
 	road(theme, 5, 15, 5, 0, 0);                         /* flat start */
 	fill(theme, sp_calm, 4, zone_len);
 #ifdef VD_CHECKPOINT
-	int quiet = phase < 4 ? DIVERGE_LEN : 0;
+	int quiet = phase < FORK_PHASES ? DIVERGE_LEN : 0;
 #else
 	int quiet = 0;
 #endif
-	int tail = APPROACH + (phase < 4 ? FORK_LEN + quiet : FINISH_RUN);
+	int tail = APPROACH + (phase < FORK_PHASES ? FORK_LEN + quiet : FINISH_RUN);
 	tun_a = tun_b = 0; tun_kind = th_tun[theme];
 	if (tun_kind) {                                      /* the tunnel, about 40% into the body: level, one bend */
 		int len = tun_kind == TUN_ROCK ? TUN_LEN_ROCK : TUN_LEN_DECK;
 		float bend = tun_kind == TUN_ROCK ? ((phase & 1) ? 2.0f : -2.0f) : 0.0f;
-		fill(theme, th_spec[theme].s, th_spec[theme].n, zone_len + (total - tail - zone_len) * 2 / 5);
+		fill(theme, th_spec[LOOK(theme)].s, th_spec[LOOK(theme)].n, zone_len + (total - tail - zone_len) * 2 / 5);
 		road(theme, 5, 10, 5, 0, 0);                     /* a level run-up to the mouth */
 		tun_a = nseg;
 		road(theme, 12, len - 24, 12, bend, 0);
 		tun_b = nseg;
 	}
-	fill(theme, th_spec[theme].s, th_spec[theme].n, total - tail);
+	fill(theme, th_spec[LOOK(theme)].s, th_spec[LOOK(theme)].n, total - tail);
 	road(theme, 10, APPROACH - 20, 10, 0, 0);            /* flat approach */
 	fork_start = nseg;
-	if (phase < 4) {
+	if (phase < FORK_PHASES) {
 		for (int i = 0; i < FORK_LEN; i++) {
 			add_seg(0, last_y(), theme);
 			seg[nseg - 1].fork = FORK_DMAX * (float)(i + 1) / FORK_LEN;
@@ -302,13 +347,13 @@ static void build_phase(int theme, int prev_t, int phase)
 		seg_t *s = &seg[i];
 		int ot = theme;
 		if (i < zone_len && (int)(hsh(i / 3) % 1000) >= 1000 * i / zone_len) ot = prev_t;
-		int sp = th_style[ot].spacing;
+		int sp = th_style[LOOK(ot)].spacing;
 		if (i >= fork_start + FORK_LEN) sp = 13;          /* the quiet stretch: a little low scenery */
 		if (i % sp == 0) {
 			int k = i / sp;
-			s->obj = th_style[ot].kind[k % th_style[ot].n];
+			s->obj = th_style[LOOK(ot)].kind[k % th_style[LOOK(ot)].n];
 			s->side = (k & 1) ? 1 : -1;
-			if (th_style[ot].depth) s->lat = obj_lat(s->obj, k);
+			if (th_style[LOOK(ot)].depth) s->lat = obj_lat(s->obj, k);
 			if (sp == 13) { s->obj = OBJ_GRASS; s->lat = 2; }
 		}
 		if (i < zone_len / 2) s->theme = (unsigned char)prev_t;   /* markings: old, then new */
@@ -317,8 +362,12 @@ static void build_phase(int theme, int prev_t, int phase)
 		for (int i = tun_a - 10; i < tun_b + TUN_CLEAR && i < nseg; i++) seg[i].obj = OBJ_NONE;
 		seg[tun_a].obj = OBJ_PORTAL; seg[tun_a].side = 0;
 	}
-	if (phase < 4) seg[fork_start].obj = OBJ_FORKSIGN;
+	if (phase < FORK_PHASES) seg[fork_start].obj = OBJ_FORKSIGN;
+#ifdef VD_EDITION_GATOR
+	else if (phase >= N_PHASES) seg[nseg - 12].obj = OBJ_FINISH;   /* phase 4 just runs on into the merge */
+#else
 	else seg[nseg - 12].obj = OBJ_FINISH;
+#endif
 #ifdef VD_CHECKPOINT
 	if (phase > 1) { seg[CHECK_SEG].obj = OBJ_CHECK; seg[CHECK_SEG].side = 0; }
 #endif
@@ -336,6 +385,9 @@ static int next_pos(int p, int pos, int dir)
 {
 	if (p == 1) return dir;
 	if (p == 2) return pos + dir;
+#ifdef VD_EDITION_GATOR
+	if (p >= FORK_PHASES) return 0;                      /* all routes meet */
+#endif
 	static const unsigned char lo[3] = { 0, 0, 1 }, hi[3] = { 1, 2, 2 };
 	return dir ? hi[pos] : lo[pos];
 }
@@ -566,7 +618,7 @@ static void sky_theme(int th, float f)
 	static const short lav_x[] = { 76, 74, 76 };
 	static const short lav_h[] = { 3250, 2200, 1200 };
 
-	switch (th) {
+	switch (LOOK(th)) {
 	case SEA:
 		ridge(sea_x, sea_h, 11, 80, 35, f);
 		glints(6, 6100.0f, 900, 30, f);
@@ -1052,18 +1104,19 @@ static void draw_portal(float cx, float sy, float s, float hw, int theme)
 			line(cx + k * 3.1f * hw, sy + 6000 * s, cx + k * 3.1f * hw, sy + 5300 * s, 60);
 		return;
 	}
-	const pt_t *f = theme == ALPINE ? face_alp : theme == CANYON ? face_can : face_rock;
-	int nf = theme == ALPINE ? 9 : theme == CANYON ? 10 : 12;
+	int look = LOOK(theme);
+	const pt_t *f = look == ALPINE ? face_alp : look == CANYON ? face_can : face_rock;
+	int nf = look == ALPINE ? 9 : look == CANYON ? 10 : 12;
 	static const float bt[3][3] = { { 4000, 6000, 4700 }, { 5000, 8000, 6500 }, { 5200, 6400, 5800 } };   /* box tops */
-	const float *t = bt[theme == ALPINE ? 1 : theme == CANYON ? 2 : 0];
+	const float *t = bt[look == ALPINE ? 1 : look == CANYON ? 2 : 0];
 	box(cx - 4.0f * hw, sy, cx - 1.4f * hw, sy + t[0] * s);
 	box(cx - 1.4f * hw, sy, cx + 1.4f * hw, sy + t[1] * s);
 	box(cx + 1.4f * hw, sy, cx + 4.0f * hw, sy + t[2] * s);
 	path(f, nf, cx, sy, hw, s, 75, 0);
 	if (s < 0.2f) return;                                       /* far: the hill alone */
 	path(headwall, 4, cx, sy, hw, s, 90, 1);
-	if (theme == ALPINE) path(snow_alp, 7, cx, sy, hw, s, 110, 0);
-	if (theme == CANYON) {                                      /* rock strata either side of the headwall */
+	if (look == ALPINE) path(snow_alp, 7, cx, sy, hw, s, 110, 0);
+	if (look == CANYON) {                                      /* rock strata either side of the headwall */
 		line(cx - 4.4f * hw, sy + 2400 * s, cx - 2.1f * hw, sy + 2400 * s, 55);
 		line(cx + 2.1f * hw, sy + 2400 * s, cx + 4.4f * hw, sy + 2400 * s, 55);
 	}
@@ -1285,7 +1338,7 @@ static void draw_road(void)
 			rb_bl[rb_n] = bl; rb_br[rb_n] = br; rb_n++;
 		}
 		if (have_prev && n >= 2 && d <= 1) {
-			const int dm = th_style[sg->theme].dash, km = th_style[sg->theme].kerb;
+			const int dm = th_style[LOOK(sg->theme)].dash, km = th_style[LOOK(sg->theme)].kerb;
 			if (dm >= 0 && !((base + n) & dm) && (dm != 1 || n < 30)) {   /* centre dashes */
 				dash_b[n] = bright - 20; dash_x[n] = pc; dash_y[n] = pcy;
 			}
@@ -1769,7 +1822,7 @@ static void update(void)
 	sky_w = zone_len > 0 && base < zone_len ? (float)base / zone_len : 1.0f;
 
 	if (racing && pos_z >= track_len) {
-		if (ph >= 4) {                               /* finish line */
+		if (ph >= N_PHASES) {                        /* finish line */
 			state = GOAL; state_timer = 400;
 #ifdef VD_STATS
 			fprintf(stderr, "GOAL race_frames %d left %.1f\n", race_frames, time_left);
@@ -1855,7 +1908,7 @@ static void ctext(int y, const char *s, int size, int bright)
 static void hud(void)
 {
 	char t[48];
-	int fork = state == RACE && ph < 4 && pos_z > (fork_start - FORK_WARN) * SEG_LEN &&
+	int fork = state == RACE && ph < FORK_PHASES && pos_z > (fork_start - FORK_WARN) * SEG_LEN &&
 	           pos_z < (fork_start + FORK_LEN) * SEG_LEN;   /* not once the split is behind you */
 	snprintf(t, sizeof t, "TIME %02d", (int)(time_left + 0.99f));
 	v_printString(-110, 119, t, 5, 80);	/* size 5 glyphs are 7 units tall: 119 keeps the tops on screen (127) */
@@ -1871,9 +1924,12 @@ static void hud(void)
 		snprintf(t, sizeof t, "%s >", r);
 		v_printString(118 - (int)(strlen(t) * 44 / 10), 106, t, 4, 90);
 	} else if (state != TIMEUP && state != GOAL && banner_timer <= 0 && banner2_timer <= 0) {
-		snprintf(t, sizeof t, "PHASE %d OF 4  %s", ph, theme_name[sky_w < 0.5f ? prev_theme : ph_theme]);
+		snprintf(t, sizeof t, "PHASE %d OF " VD_STR(N_PHASES) "  %s", ph, theme_name[sky_w < 0.5f ? prev_theme : ph_theme]);
 		ctext(106, t, 4, 60);
 	}
+#ifdef VD_EDITION_GATOR
+	if (state == ATTRACT) ctext(84, "GATOR HIGHWAY XII", 6, 110);
+#endif
 	if (state == ATTRACT) ctext(60, "PRESS BUTTON 1", 6, 90);
 	if (state == COUNTDOWN) {
 		int n = state_timer / 50 + 1;
@@ -1929,7 +1985,7 @@ static void bot(void)
 	int base = (int)(pos_z / SEG_LEN);
 	const seg_t *cs = get_seg(base);
 	float tx = (VD_AUTO_DIR ? 1.0f : -1.0f) * get_seg(base + (cs->fork > FORK_DMAX ? 0 : 4))->fork;   /* (riding the bend apart: here) */
-	if (ph < 4 && base > fork_start - 150 && fabsf(tx) < 0.7f) tx = (VD_AUTO_DIR ? 0.7f : -0.7f);   /* pre-position */
+	if (ph < FORK_PHASES && base > fork_start - 150 && fabsf(tx) < 0.7f) tx = (VD_AUTO_DIR ? 0.7f : -0.7f);   /* pre-position */
 	for (int i = 0; i < N_CARS; i++) {
 		float rel = cars[i].z - pos_z;
 		if (rel > 0 && rel < SEG_LEN * 26 && fabsf(cars[i].x - tx) < 0.9f) {
