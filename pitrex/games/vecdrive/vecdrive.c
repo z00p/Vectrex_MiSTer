@@ -109,7 +109,7 @@ void v_printString(int8_t x, int8_t y, char *string, uint8_t textSize, uint8_t b
 /* looks: VecDrive's themes, which also own the sky silhouettes, road shapes and roadside styles */
 enum { SEA, DESERT, CITY, FOREST, CANYON, ALPINE, LAKESIDE, VOLCANO, NEON,
 #ifdef VD_EDITION_GATOR
-       LK_CAUSEWAY,                /* Gator Highway's own looks */
+       LK_CAUSEWAY, LK_GLADES,     /* Gator Highway's own looks */
 #endif
        N_LOOKS };
 #ifdef VD_EDITION_GATOR
@@ -117,10 +117,10 @@ enum { SEA, DESERT, CITY, FOREST, CANYON, ALPINE, LAKESIDE, VOLCANO, NEON,
 enum { G_CAUSEWAY, G_GLADES, G_NEONSTRIP, G_OVERSEAS, G_SPACE, G_COASTER, G_HURRICANE, G_KEYS, G_SKYLINE, G_STRIP, N_THEMES };
 static const char *theme_name[N_THEMES] = {
 	"SUNSET CAUSEWAY", "EVERGLADES", "NEON STRIP", "OVERSEAS HIGHWAY", "SPACE COAST", "COASTER PARK",
-	"HURRICANE RUN", "KEYS FINISH", "SKYLINE NIGHT", "THE STRIP"
+	"HURRICANE RUN", "KEYS FINISH", "SKYLINE NIGHT", "CASINO MILE"
 };
 static const unsigned char th_look[N_THEMES] = {
-	LK_CAUSEWAY, LAKESIDE, NEON, SEA, DESERT, CITY, FOREST, SEA, CITY, NEON
+	LK_CAUSEWAY, LK_GLADES, NEON, SEA, DESERT, CITY, FOREST, SEA, CITY, NEON
 };
 #define LOOK(t) (th_look[t])
 #else
@@ -134,7 +134,7 @@ enum { OBJ_NONE, OBJ_PALM, OBJ_ROUND, OBJ_CACTUS, OBJ_ROCK, OBJ_LAMP, OBJ_PINE, 
        OBJ_PILLAR, OBJ_REED, OBJ_POST, OBJ_LAVA, OBJ_NEON, OBJ_POPLAR, OBJ_BIRCH, OBJ_PARASOL, OBJ_GRASS, OBJ_HUT,
        OBJ_TOWER, OBJ_FORKSIGN, OBJ_FINISH, OBJ_CHECK, OBJ_PORTAL,
 #ifdef VD_EDITION_GATOR
-       OBJ_PELICAN, OBJ_BOAT,
+       OBJ_PELICAN, OBJ_BOAT, OBJ_MANGROVE, OBJ_GATOR, OBJ_AIRBOAT,
 #endif
 };
 #define OBJ_GANTRY(o) ((o) == OBJ_FORKSIGN || (o) == OBJ_FINISH || (o) == OBJ_CHECK || (o) == OBJ_PORTAL)
@@ -274,6 +274,7 @@ static const struct { const spec_t *s; int n; } th_spec[N_LOOKS] = {
 	{ SPECS(sp_neon) },
 #ifdef VD_EDITION_GATOR
 	{ SPECS(sp_sea) },            /* LK_CAUSEWAY */
+	{ SPECS(sp_lake) },           /* LK_GLADES */
 #endif
 };
 
@@ -295,6 +296,7 @@ static const struct { unsigned char spacing, n, kind[5]; signed char dash, kerb;
 	/* NEON     */ { 4, 2, { OBJ_NEON, OBJ_LAMP },                3,  7, 0 },   /* signs and lamps line the kerb */
 #ifdef VD_EDITION_GATOR
 	/* CAUSEWAY */ { 5, 5, { OBJ_PALM, OBJ_PELICAN, OBJ_LAMP, OBJ_PALM, OBJ_BOAT }, 3, -1, 1 },
+	/* GLADES   */ { 5, 5, { OBJ_REED, OBJ_MANGROVE, OBJ_GATOR, OBJ_REED, OBJ_AIRBOAT }, 7, -1, 1 },   /* no kerbs: a country road */
 #endif
 };
 
@@ -303,7 +305,8 @@ static unsigned char obj_lat(int obj, int k)
 {
 	if (obj == OBJ_HUT || obj == OBJ_PILLAR || obj == OBJ_TOWER) return 2;
 #ifdef VD_EDITION_GATOR
-	if (obj == OBJ_BOAT) return 2;                       /* out on the water */
+	if (obj == OBJ_BOAT || obj == OBJ_AIRBOAT) return 2;  /* out on the water */
+	if (obj == OBJ_GATOR) return 0;                      /* basking by the road */
 #endif
 	return (unsigned char)((k * 2) % 3);
 }
@@ -690,6 +693,9 @@ static void sky_theme(int th, float f)
 #ifdef VD_EDITION_GATOR
 	case LK_CAUSEWAY:
 		g_sky_causeway(f);
+		break;
+	case LK_GLADES:
+		g_sky_glades(f);
 		break;
 #endif
 	}
@@ -1241,6 +1247,9 @@ static void draw_object(const seg_t *sg, float cx, float sy, float s, float hw)
 #ifdef VD_EDITION_GATOR
 	case OBJ_PELICAN:  draw_pelican(x, sy, s, sg->side); break;
 	case OBJ_BOAT:     draw_boat(x + o * 1.4f, sy, s); break;
+	case OBJ_MANGROVE: draw_mangrove(x, sy, s); break;
+	case OBJ_GATOR:    draw_gator(x, sy, s, sg->side); break;
+	case OBJ_AIRBOAT:  draw_airboat(x + o * 1.4f, sy, s); break;
 #endif
 	case OBJ_TOWER:    draw_tower(x + o * 1.2f, sy, s, hsh((unsigned)(sg - seg))); break;   /* further back: near, a tower's long
 	                                                                                      walls run off the side, not up the screen */

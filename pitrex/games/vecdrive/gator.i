@@ -11,8 +11,24 @@
 #define G_RAIL_H     850.0f       /* its height, world units */
 #define G_RAIL_Z         3        /* segments ahead where it starts */
 #define G_RAIL_STEP      5        /* a post every 5 track segments */
+
+/* The UVMC2 cartridge re-centres the beam at every jump, so the same picture costs it more than PiTrex: with the
+   settings below its 3-frame gate still fails by about 1% (30,663 against 30,300) when a lorry, the near palm and a
+   boat meet, and in the phase-2 cross-fade. Knobs measured so far (worst 3-frame average on the cart):
+     posts within 18 segments, rail 26 ahead, 5 stripes  31,301
+     posts within 12, rail 20, 4 stripes (now)           30,663
+     (an earlier, heavier build: dropping the posts took it from 31,805 to 30,739)
+   Other choices: a lighter boat (hull and sail, 4 lines), no key palm on the horizon (saved only about 50), or
+   accept a rare dropped frame. Whatever is chosen here applies to the cart only; PiTrex has room to spare. */
+#ifdef VD_UVMC2
+/* TODO(human) */
+#endif
+#ifndef G_POST_FAR
 #define G_POST_FAR      12        /* posts only this close */
+#endif
+#ifndef G_RAIL_FAR
 #define G_RAIL_FAR      20        /* segments ahead that get railings */
+#endif
 
 /* how much of the sky is the causeway's, 0..1, while two themes cross-fade */
 static float g_cause_w(void)
@@ -124,4 +140,104 @@ static void g_rail(int base, int side)
 		}
 		px = x; py = y; have = 1;
 	}
+}
+
+/* ---- EVERGLADES: a swamp road at dusk. Cypress hummocks on the horizon, reeds, mangroves on their arching roots,
+   a gator sunning itself by the road and airboats out on the water. Each shape is one path. ---- */
+
+/* horizon: one path of hummocks, a tall cypress here and there, and a water tower; shimmer on the swamp */
+static void g_sky_glades(float f)
+{
+	static const short tree_x[] = { 0, 6, 12, 16, 17, 19, 20, 24, 34, 40, 46, 52, 53, 55, 56, 62, 70, 78, 86, 92, 98,
+		104, 104, 102, 108, 106, 106, 112, 120, 130, 136, 137, 139, 140, 150, 160 };   /* units of 160 */
+	static const short tree_h[] = { 300, 650, 520, 700, 1500, 1500, 700, 600, 800, 560, 760, 640, 1700, 1700, 680, 820,
+		540, 760, 600, 720, 580, 600, 1500, 1500, 1500, 1500, 600, 680, 520, 780, 640, 1300, 1300, 620, 500, 300 };
+	ridge(tree_x, tree_h, 36, 160, 42, f);
+	glints(5, 7300.0f, 1300, 40, f);
+}
+
+/* mangrove: two arching roots, the trunk, a wide low canopy of lobes and back down to the other root */
+static void draw_mangrove(float x, float y, float s)
+{
+	float h = 2600 * s, w = 1300 * s, ty = y + h * 0.44f, px, py;
+	if (h < 150) { line(x, y, x, y + h, 55); return; }
+	box(x - w * 1.25f, y, x + w * 1.25f, y + h);       /* the crown is the widest part */
+	if (h < 600) {                                              /* far: trunk and a flat crown */
+		line(x, y, x, ty, 60);
+		line(x - w * 0.8f, ty + h * 0.15f, x + w * 0.8f, ty + h * 0.15f, 75);
+		return;
+	}
+	static const float root[5][2] = { { 0.62f, 0 }, { 0.47f, 0.26f }, { 0.32f, 0 }, { 0.16f, 0.3f }, { 0, 0.36f } };
+	px = x - w * root[0][0]; py = y;
+	for (int k = 1; k < 5; k++) {                               /* prop roots, arching in from the left */
+		line(px, py, x - w * root[k][0], y + h * root[k][1], 62);
+		px = x - w * root[k][0]; py = y + h * root[k][1];
+	}
+	line(px, py, x, ty, 65);                                    /* trunk */
+	int n = h > 1500 ? 16 : 8;
+	float cy = ty + h * 0.22f, rx = w * 1.25f, ry = h * 0.27f;
+	px = x; py = ty;
+	for (int k = 1; k <= n; k++) {                              /* a bumpy crown, round from the trunk top */
+		float a = -PI / 2 + 2 * PI * k / n, r = (k & 1) ? 0.86f : 1.0f;
+		float qx = x + rx * r * cosf(a), qy = cy + ry * r * sinf(a);
+		if (k == n) { qx = x; qy = ty; }
+		line(px, py, qx, qy, 78);
+		px = qx; py = qy;
+	}
+	line(x, ty, x, y + h * root[4][1], 65);                     /* down the trunk, roots out to the right */
+	px = x; py = y + h * root[4][1];
+	for (int k = 3; k >= 0; k--) {
+		line(px, py, x + w * root[k][0], y + h * root[k][1], 62);
+		px = x + w * root[k][0]; py = y + h * root[k][1];
+	}
+}
+
+/* gator on the bank, side on, snout towards the road: one path from the tail tip along the ridged back, round the
+   head and jaw, back along the belly; two legs when near */
+static void draw_gator(float x, float y, float s, int side)
+{
+	static const float body[][2] = {    /* u: along the body (towards the road), v: up; tail tip first */
+		{ -1.0f, 0.05f }, { -0.55f, 0.22f }, { -0.42f, 0.34f }, { -0.3f, 0.26f }, { -0.18f, 0.4f }, { -0.05f, 0.3f },
+		{ 0.08f, 0.42f }, { 0.25f, 0.33f }, { 0.42f, 0.4f }, { 0.5f, 0.34f }, { 0.9f, 0.2f }, { 0.55f, 0.12f },
+		{ 0.4f, 0.0f }, { -0.2f, 0.0f }, { -1.0f, 0.05f } };
+	float l = 1700 * s, hgt = 900 * s, d = side < 0 ? l : -l;     /* left of the road: it faces right */
+	if (l < 150) { line(x - l, y, x + l, y, 55); return; }
+	box(x - l, y, x + l, y + hgt * 0.45f);
+	int step = l < 600 ? 2 : 1;                                   /* far: every other point */
+	float px = x + body[0][0] * d, py = y + body[0][1] * hgt;
+	for (unsigned i = step; i < sizeof body / sizeof body[0]; i += step) {
+		float qx = x + body[i][0] * d, qy = y + body[i][1] * hgt;
+		line(px, py, qx, qy, 80);
+		px = qx; py = qy;
+	}
+	if (step == 1) {                                              /* legs: down and back up, no jump */
+		float lx = x + 0.25f * d;
+		line(x - 0.2f * d, y, x - 0.3f * d, y - hgt * 0.12f, 70);
+		line(x - 0.3f * d, y - hgt * 0.12f, lx, y, 70);
+		line(lx, y, lx + 0.1f * d, y - hgt * 0.12f, 70);
+	}
+}
+
+/* airboat out on the water: flat hull, the seat, and the big caged fan at the back, in one path */
+static void draw_airboat(float x, float y, float s)
+{
+	float w = 1500 * s, hh = 300 * s, fr = 700 * s, fx = x - w * 0.55f, fy = y + hh + fr * 1.1f;
+	if (w < 150) { line(x - w, y, x + w, y, 55); return; }
+	box(x - w, y, x + w, fy + fr);
+	line(x + w * 0.1f, y + hh, x + w, y + hh, 75);                /* hull: from the seat's foot forward along the */
+	line(x + w, y + hh, x + w * 0.8f, y, 75);                     /* deck, round the bow, keel and stern, and back */
+	line(x + w * 0.8f, y, x - w, y, 75);                          /* to the seat's foot, so the seat follows on */
+	line(x - w, y, x - w, y + hh, 75);
+	line(x - w, y + hh, x + w * 0.1f, y + hh, 75);
+	if (w < 500) return;
+	line(x + w * 0.1f, y + hh, x + w * 0.1f, y + hh + fr * 0.6f, 70);   /* the seat */
+	line(x + w * 0.1f, y + hh + fr * 0.6f, fx + fr, fy, 70);      /* its strut up to the cage */
+	int n = w > 1200 ? 8 : 6;
+	float px = fx + fr, py = fy;
+	for (int k = 1; k <= n; k++) {                                /* the cage */
+		float a = 2 * PI * k / n, qx = fx + fr * cosf(a), qy = fy + fr * sinf(a);
+		line(px, py, qx, qy, 85);
+		px = qx; py = qy;
+	}
+	line(fx - fr * 0.6f, fy - fr * 0.6f, fx + fr * 0.6f, fy + fr * 0.6f, 60);   /* fan blade */
 }
