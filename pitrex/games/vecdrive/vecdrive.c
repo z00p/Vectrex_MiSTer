@@ -107,16 +107,20 @@ void v_printString(int8_t x, int8_t y, char *string, uint8_t textSize, uint8_t b
 #define CHECK_SEG   36            /* checkpoint gantry, segments into the new phase */
 
 /* looks: VecDrive's themes, which also own the sky silhouettes, road shapes and roadside styles */
-enum { SEA, DESERT, CITY, FOREST, CANYON, ALPINE, LAKESIDE, VOLCANO, NEON, N_LOOKS };
+enum { SEA, DESERT, CITY, FOREST, CANYON, ALPINE, LAKESIDE, VOLCANO, NEON,
 #ifdef VD_EDITION_GATOR
-/* Gator Highway's themes. Until each has its own shapes it borrows a VecDrive look (th_look) */
+       LK_CAUSEWAY,                /* Gator Highway's own looks */
+#endif
+       N_LOOKS };
+#ifdef VD_EDITION_GATOR
+/* Gator Highway's themes. Until each has its own shapes (gator.i) it borrows a VecDrive look (th_look) */
 enum { G_CAUSEWAY, G_GLADES, G_NEONSTRIP, G_OVERSEAS, G_SPACE, G_COASTER, G_HURRICANE, G_KEYS, G_SKYLINE, G_STRIP, N_THEMES };
 static const char *theme_name[N_THEMES] = {
 	"SUNSET CAUSEWAY", "EVERGLADES", "NEON STRIP", "OVERSEAS HIGHWAY", "SPACE COAST", "COASTER PARK",
 	"HURRICANE RUN", "KEYS FINISH", "SKYLINE NIGHT", "THE STRIP"
 };
 static const unsigned char th_look[N_THEMES] = {
-	SEA, LAKESIDE, NEON, SEA, DESERT, CITY, FOREST, SEA, CITY, NEON
+	LK_CAUSEWAY, LAKESIDE, NEON, SEA, DESERT, CITY, FOREST, SEA, CITY, NEON
 };
 #define LOOK(t) (th_look[t])
 #else
@@ -128,7 +132,11 @@ static const char *theme_name[N_THEMES] = {
 #endif
 enum { OBJ_NONE, OBJ_PALM, OBJ_ROUND, OBJ_CACTUS, OBJ_ROCK, OBJ_LAMP, OBJ_PINE, OBJ_SNOWPINE,
        OBJ_PILLAR, OBJ_REED, OBJ_POST, OBJ_LAVA, OBJ_NEON, OBJ_POPLAR, OBJ_BIRCH, OBJ_PARASOL, OBJ_GRASS, OBJ_HUT,
-       OBJ_TOWER, OBJ_FORKSIGN, OBJ_FINISH, OBJ_CHECK, OBJ_PORTAL };
+       OBJ_TOWER, OBJ_FORKSIGN, OBJ_FINISH, OBJ_CHECK, OBJ_PORTAL,
+#ifdef VD_EDITION_GATOR
+       OBJ_PELICAN, OBJ_BOAT,
+#endif
+};
 #define OBJ_GANTRY(o) ((o) == OBJ_FORKSIGN || (o) == OBJ_FINISH || (o) == OBJ_CHECK || (o) == OBJ_PORTAL)
 
 /* tunnels (10 Nov 2026): one per phase on the stages where the road can go through something: a bore through the
@@ -263,7 +271,10 @@ static const spec_t sp_calm[] = {  /* transition zones: level-ish ground */
 static const struct { const spec_t *s; int n; } th_spec[N_LOOKS] = {
 	{ SPECS(sp_sea) }, { SPECS(sp_desert) }, { SPECS(sp_city) }, { SPECS(sp_forest) },
 	{ SPECS(sp_canyon) }, { SPECS(sp_alpine) }, { SPECS(sp_lake) }, { SPECS(sp_volcano) },
-	{ SPECS(sp_neon) }
+	{ SPECS(sp_neon) },
+#ifdef VD_EDITION_GATOR
+	{ SPECS(sp_sea) },            /* LK_CAUSEWAY */
+#endif
 };
 
 /* (a dash mask of 1 strobed at top speed, one segment a frame: 3 at least since 9 Nov 2026) */
@@ -282,12 +293,18 @@ static const struct { unsigned char spacing, n, kind[5]; signed char dash, kerb;
 	/* LAKESIDE */ { 5, 5, { OBJ_REED, OBJ_POST, OBJ_POPLAR, OBJ_REED, OBJ_HUT }, 7,  7, 1 },   /* hut = boathouse */
 	/* VOLCANO  */ { 6, 5, { OBJ_LAVA, OBJ_ROCK, OBJ_ROCK, OBJ_LAVA, OBJ_ROCK }, 3,  3, 1 },
 	/* NEON     */ { 4, 2, { OBJ_NEON, OBJ_LAMP },                3,  7, 0 },   /* signs and lamps line the kerb */
+#ifdef VD_EDITION_GATOR
+	/* CAUSEWAY */ { 5, 5, { OBJ_PALM, OBJ_PELICAN, OBJ_LAMP, OBJ_PALM, OBJ_BOAT }, 3, -1, 1 },
+#endif
 };
 
 /* distance from the road for the k-th object of a phase */
 static unsigned char obj_lat(int obj, int k)
 {
 	if (obj == OBJ_HUT || obj == OBJ_PILLAR || obj == OBJ_TOWER) return 2;
+#ifdef VD_EDITION_GATOR
+	if (obj == OBJ_BOAT) return 2;                       /* out on the water */
+#endif
 	return (unsigned char)((k * 2) % 3);
 }
 
@@ -591,6 +608,10 @@ static void glints(int count, float gapx, float len, float base, float f)
 	}
 }
 
+#ifdef VD_EDITION_GATOR
+#include "gator.i"
+#endif
+
 static void sky_theme(int th, float f)
 {
 	static const short sea_x[] = { 0, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80 };
@@ -666,6 +687,11 @@ static void sky_theme(int th, float f)
 	case NEON:
 		towers(neon_h, 7, 600, 1, 75, f);
 		break;
+#ifdef VD_EDITION_GATOR
+	case LK_CAUSEWAY:
+		g_sky_causeway(f);
+		break;
+#endif
 	}
 }
 
@@ -695,6 +721,11 @@ static void draw_sky(void)
 #endif
 	/* sun: half-disc on the horizon with bands, slides with the bends */
 	float cx = sun_x, cy = hz + 600, r = 3200;
+#ifdef VD_EDITION_GATOR
+	float gw = g_cause_w();
+	if (gw > 0.5f) g_sun(cx, 2 * gw - 1);                /* the causeway's own sun */
+	else {
+#endif
 	for (int k = 0; k < 10; k++) {
 		float a0 = PI - PI * k / 10, a1 = PI - PI * (k + 1) / 10;
 		sline(cx + r * cosf(a0), cy + r * sinf(a0), cx + r * cosf(a1), cy + r * sinf(a1), 70);
@@ -703,6 +734,9 @@ static void draw_sky(void)
 		float h = cy + b * 700, w = sqrtf(r * r - (h - cy) * (h - cy));
 		sline(cx - w, h, cx + w, h, 45);
 	}
+#ifdef VD_EDITION_GATOR
+	}
+#endif
 	sky_off = fmodf(sky_x, SKY_SPAN); if (sky_off < 0) sky_off += SKY_SPAN;
 	if (sky_w < 1.0f) sky_theme(prev_theme, 1.0f - sky_w);   /* old dims, new brightens */
 	sky_theme(ph_theme, sky_w);
@@ -1204,6 +1238,10 @@ static void draw_object(const seg_t *sg, float cx, float sy, float s, float hw)
 	case OBJ_PARASOL:  draw_parasol(x, sy, s); break;
 	case OBJ_GRASS:    draw_grass(x, sy, s); break;
 	case OBJ_HUT:      draw_hut(x, sy, s); break;
+#ifdef VD_EDITION_GATOR
+	case OBJ_PELICAN:  draw_pelican(x, sy, s, sg->side); break;
+	case OBJ_BOAT:     draw_boat(x + o * 1.4f, sy, s); break;
+#endif
 	case OBJ_TOWER:    draw_tower(x + o * 1.2f, sy, s, hsh((unsigned)(sg - seg))); break;   /* further back: near, a tower's long
 	                                                                                      walls run off the side, not up the screen */
 	default: break;
@@ -1395,6 +1433,9 @@ static void draw_road(void)
 			seg_clip(rb_seg[k - 1]), line_dir(rb_d[k - 1] > 1 ? rb_il[k - 1] : rb_c[k - 1], rb_y[k - 1], rb_il[k], rb_y[k], rb_bl[k], 1);
 	clip_screen();
 	draw_objects(base, -1, 0);                                       /* left scenery, back */
+#ifdef VD_EDITION_GATOR
+	g_rail(base, -1);                                /* out again, to where the dashes start */
+#endif
 	for (int n = 0; n < DRAW_DIST; n++)                              /* left kerb ticks, outwards */
 		if (kerb_b[n]) {
 			float hw = ROAD_W * proj[n].scale;
@@ -1412,6 +1453,9 @@ static void draw_road(void)
 			line(proj[n].x + hw, proj[n].sy, proj[n].x + hw * 0.8f, proj[n].sy, kerb_b[n]);
 		}
 	clip_screen();
+#ifdef VD_EDITION_GATOR
+	g_rail(base, 1);                                 /* out from where the dashes ended */
+#endif
 	draw_objects(base, 1, 0);                                        /* right scenery, back */
 	for (int k = 1; k < rb_n; k++)                                   /* right median, outwards */
 		if (rb_d[k] > 1 && rb_br[k])
