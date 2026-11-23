@@ -7,7 +7,9 @@
    EVERGLADES: cypress hummocks, reeds, mangroves, a gator by the road and airboats.
    NEON STRIP: night, a crescent moon, art-deco hotels, motel signs and a neon flamingo.
    OVERSEAS HIGHWAY: a long bridge over open sea, railed like the causeway, the old bridge on its piers alongside (a
-   span missing here and there), channel markers, pelicans, mile markers counting down, low keys and a reef light. */
+   span missing here and there), channel markers, pelicans, mile markers counting down, low keys and a reef light.
+   SPACE COAST: an assembly building and launch towers on the horizon, a rocket that lifts off now and then, display
+   rockets, tracking dishes, scrub and a ROCKET XING sign. */
 
 #define G_SUN_R     5600.0f       /* sun radius */
 #define G_SUN_UP     900.0f       /* its centre above the horizon */
@@ -460,4 +462,104 @@ static void draw_milepost(float x, float y, float s, int mm)
 	line(x - bw, by, x, by, 75);
 	char t[3] = { (char)('0' + mm / 10 % 10), (char)('0' + mm % 10), 0 };
 	g_text(x, by + bh * 0.5f, mm < 10 ? t + 1 : t, (int)(1.9f * s), 100);
+}
+
+/* ---- SPACE COAST: flat scrub by the launch site. On the horizon an assembly building and two launch towers; the
+   rocket on the near pad lifts off every G_LAUNCH_EVERY frames and climbs out of the sky. By the road: display
+   rockets, tracking dishes, scrub, palms and a ROCKET XING sign. ---- */
+#define G_LAUNCH_EVERY 900        /* frames: 18 s at 50 Hz */
+#define G_LAUNCH_LEN   300        /* of which the climb, off the top of the screen */
+#define G_PAD_X        71         /* the pad, in the skyline's units of 160 */
+
+/* the rocket on the pad, or climbing (alt world units up, drift sideways as it pitches over): fins, body and nose
+   in one path; in flight a flickering flame and its trail down to the pad */
+static void g_rocket(float x, float y0, float alt, float drift, int b)
+{
+	static const short rk[][2] = { { -350, 0 }, { -180, 350 }, { -180, 2000 }, { 0, 2600 }, { 180, 2000 }, { 180, 350 },
+		{ 350, 0 } };
+	float rx = x + drift, ry = y0 + alt;
+	if (alt > 0) {
+		sline(x, y0, rx, ry - 300, b / 2);                      /* trail from the pad */
+		int fb = g_tick & 2 ? b + 30 : b;                      /* flame flicker */
+		sline(rx - 180, ry, rx, ry - 900, fb);
+		sline(rx, ry - 900, rx + 180, ry, fb);
+	}
+	for (unsigned i = 1; i < sizeof rk / sizeof rk[0]; i++)
+		sline(rx + rk[i - 1][0], ry + rk[i - 1][1], rx + rk[i][0], ry + rk[i][1], b);
+}
+
+/* horizon: scrub, the assembly building, the near tower with its swing arm towards the pad, a far tower; then the
+   rocket on the pad, or climbing */
+static void g_sky_space(float f)
+{
+	static const short ksc_x[] = { 0, 8, 14, 19, 19, 29, 29, 34, 42, 50, 58, 66, 67, 67, 69, 69, 70, 69, 69, 75, 84,
+		96, 108, 116, 117, 117, 119, 119, 122, 132, 146, 160 };   /* units of 160 */
+	static const short ksc_h[] = { 150, 250, 180, 200, 3400, 3400, 200, 260, 150, 240, 160, 200, 200, 3000, 3000, 2300,
+		2300, 2300, 200, 200, 260, 160, 240, 180, 180, 2100, 2100, 180, 180, 240, 150, 150 };
+	ridge(ksc_x, ksc_h, 32, 160, 42, f);
+	int b = (int)(70 * f);
+	if (b < 8) return;
+	unsigned t = g_tick % G_LAUNCH_EVERY;
+	float alt = 0, drift = 0;
+	if (t >= G_LAUNCH_EVERY - G_LAUNCH_LEN) {
+		float p = (float)(t - (G_LAUNCH_EVERY - G_LAUNCH_LEN)) / G_LAUNCH_LEN;
+		alt = 22000 * p * p;
+		drift = 3500 * p * p * p;
+	}
+	for (int rep = -1; rep <= 1; rep++) {
+		float x = -SKY_SPAN / 2 - sky_off + rep * SKY_SPAN + G_PAD_X * (SKY_SPAN / 160);
+		if (x + drift < SCR_L - 400 || x + drift > SCR_R + 400) continue;
+		g_rocket(x, hz + 200, alt, drift, b);
+	}
+}
+
+/* display rocket standing on its fins, set back: fins, body, nose and a band, one path */
+static void draw_rocket(float x, float y, float s)
+{
+	static const float rk[][2] = { { -0.5f, 0 }, { -0.22f, 0.22f }, { -0.22f, 0.78f }, { 0, 1 }, { 0.22f, 0.78f },
+		{ 0.22f, 0.22f }, { 0.5f, 0 }, { 0.22f, 0.12f }, { 0.22f, 0.22f }, { -0.22f, 0.22f } };
+	float h = 5600 * s, w = 1200 * s;
+	if (h < 150) { line(x, y, x, y + h, 55); return; }
+	box(x - w * 0.5f, y, x + w * 0.5f, y + h);
+	if (h < 700) { line(x, y, x, y + h, 70); return; }
+	int n = h > 2000 ? 10 : 7;
+	for (int i = 1; i < n; i++)
+		line(x + rk[i - 1][0] * w, y + rk[i - 1][1] * h, x + rk[i][0] * w, y + rk[i][1] * h, 80);
+}
+
+/* tracking dish on a pylon: up the pylon, round half the bowl to its rim, out to the feed, back to the other rim and
+   round to the hub, tilted up and away from the road */
+static void draw_dish(float x, float y, float s, int side)
+{
+	static const float bowl[][2] = { { 0, 0 }, { -0.5f, 0.09f }, { -1, 0.35f }, { 0, 0.95f }, { 1, 0.35f }, { 0.5f, 0.09f },
+		{ 0, 0 } };   /* u across the bowl, v along its axis */
+	float h = 1700 * s, w = 1100 * s, hy = y + h, c = 0.82f, sn = side < 0 ? -0.57f : 0.57f;
+	if (h < 150) { line(x, y, x, y + h, 55); return; }
+	box(x - w * 1.2f, y, x + w * 1.2f, hy + w * 1.2f);
+	line(x, y, x, hy, 60);                                      /* pylon */
+	if (h < 500) { line(x - w * c, hy + w * 0.4f, x + w * c, hy + w * 0.4f, 75); return; }
+	float px = x, py = hy;
+	for (unsigned i = 1; i < sizeof bowl / sizeof bowl[0]; i++) {
+		float u = bowl[i][0] * w, v = bowl[i][1] * w;
+		float qx = x + u * c - v * sn, qy = hy + u * sn + v * c;    /* tilted: the axis leans away from the road */
+		line(px, py, qx, qy, 75);
+		px = qx; py = qy;
+	}
+}
+
+/* warning diamond at the kerb: the post, the diamond, and ROCKET / XING on it when near */
+static void draw_xing(float x, float y, float s)
+{
+	float h = 2600 * s, r = 750 * s, cy = y + h - r;
+	if (h < 150) { line(x, y, x, y + h, 50); return; }
+	box(x - r, y, x + r, y + h);
+	line(x, y, x, cy - r, 55);                                  /* post, then round the diamond from its foot */
+	if (h < 500) { line(x, cy - r, x, cy + r, 80); return; }
+	line(x, cy - r, x + r, cy, 85);
+	line(x + r, cy, x, cy + r, 85);
+	line(x, cy + r, x - r, cy, 85);
+	line(x - r, cy, x, cy - r, 85);
+	int size = (int)(1.6f * s);
+	g_text(x, cy + size * 90, "ROCKET", size, 100);
+	g_text(x, cy - size * 110, "XING", size, 100);
 }
