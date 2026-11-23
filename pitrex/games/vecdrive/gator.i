@@ -3,7 +3,9 @@
    ahead of sky_theme(): it uses that file's line, sline, box, ridge and glints.
 
    SUNSET CAUSEWAY: a big striped sun on the horizon, a far bridge and a palm key, railings along the road, and
-   palms, lamps, pelicans on pilings and sailing boats beside it. */
+   palms, lamps, pelicans on pilings and sailing boats beside it.
+   EVERGLADES: cypress hummocks, reeds, mangroves, a gator by the road and airboats.
+   NEON STRIP: night, a crescent moon, art-deco hotels, motel signs and a neon flamingo. */
 
 #define G_SUN_R     5600.0f       /* sun radius */
 #define G_SUN_UP     900.0f       /* its centre above the horizon */
@@ -30,13 +32,15 @@
 #define G_RAIL_FAR      20        /* segments ahead that get railings */
 #endif
 
-/* how much of the sky is the causeway's, 0..1, while two themes cross-fade */
-static float g_cause_w(void)
+/* how much of the sky is look lk's, 0..1, while two themes cross-fade */
+static float g_look_w(int lk)
 {
-	float w = LOOK(ph_theme) == LK_CAUSEWAY ? sky_w : 0;
-	if (sky_w < 1.0f && prev_theme >= 0 && LOOK(prev_theme) == LK_CAUSEWAY) w += 1.0f - sky_w;
+	float w = LOOK(ph_theme) == lk ? sky_w : 0;
+	if (sky_w < 1.0f && prev_theme >= 0 && LOOK(prev_theme) == lk) w += 1.0f - sky_w;
 	return w;
 }
+
+static unsigned g_tick;         /* frames drawn: neon flashes and chases by it (brightness only, no extra lines) */
 
 /* the sun: the rim in one path from left to right, then the stripes from the bottom up, back and forth.
    They crowd together towards the water. k 0..1 grows it from the ordinary sun's size. */
@@ -240,4 +244,131 @@ static void draw_airboat(float x, float y, float s)
 		px = qx; py = qy;
 	}
 	line(fx - fr * 0.6f, fy - fr * 0.6f, fx + fr * 0.6f, fy + fr * 0.6f, 60);   /* fan blade */
+}
+
+/* ---- NEON STRIP: the beach-front strip at night. Art-deco hotels against the sky under a crescent moon, palms,
+   kerbside motel signs and a pink neon flamingo. Neon flashes and chases by brightness only: no extra lines. ---- */
+
+/* the moon instead of the sun: a crescent in one path, round the lit edge and back along the inner curve */
+static void g_moon(float sx)
+{
+	float cx = sx * 0.5f + 7000, cy = hz + 9000, r = 1500, px = cx, py = cy + r;
+	for (int k = 1; k <= 8; k++) {                              /* lit edge, top to bottom round the right */
+		float a = PI / 2 - PI * k / 8, x = cx + r * cosf(a), y = cy + r * sinf(a);
+		sline(px, py, x, y, 85);
+		px = x; py = y;
+	}
+	for (int k = 1; k <= 6; k++) {                              /* inner curve, back up */
+		float a = -PI / 2 + PI * k / 6, x = cx + 0.35f * r * cosf(a), y = cy + r * sinf(a);
+		sline(px, py, x, y, 70);
+		px = x; py = y;
+	}
+}
+
+/* the edition's own sun or moon, when its look holds most of the sky; 0 = draw the ordinary sun */
+static int g_sky_light(float cx)
+{
+	g_tick++;
+	float w = g_look_w(LK_CAUSEWAY);
+	if (w > 0.5f) { g_sun(cx, 2 * w - 1); return 1; }
+	if (g_look_w(LK_NEONST) > 0.5f) { g_moon(cx); return 1; }
+	return 0;
+}
+
+/* horizon: one path along the beach front, stepped hotel tops, a streamline curve and a finned slab. Kept to about
+   the EVERGLADES ridge's point count: the first build (51 points, spires and a low motel) took the cart's phase-2
+   cross-fade from the causeway to 31,702 (gate 30,300). */
+static void g_sky_strip(float f)
+{
+	static const short deco_x[] = { 0, 6, 6, 8, 8, 10, 10, 12, 12, 14, 14, 16, 16, 22, 22, 24, 27, 30, 32, 32,
+		38, 38, 41, 41, 42, 42, 45, 45, 52, 52, 56, 56, 60, 60, 64, 64, 80 };   /* units of 80 */
+	static const short deco_h[] = { 300, 300, 2000, 2000, 2800, 2800, 3600, 3600, 2800, 2800, 2000, 2000, 300,
+		300, 2200, 2600, 2700, 2600, 2200, 300, 300, 3200, 3200, 4800, 4800, 3200, 3200, 300,
+		300, 1800, 1800, 2800, 2800, 1800, 1800, 300, 300 };
+	ridge(deco_x, deco_h, 37, 80, 50, f);
+}
+
+/* text on a sign, centred on (wx, wy) in screen units; skipped unless it fits on screen whole (the font takes 8-bit
+   positions) and on the registering pass. Text costs beam time: short words, near signs only. */
+static void g_text(float wx, float wy, const char *t, int size, int bright)
+{
+	if (obj_pass == 1 || size < 2) return;
+	int n = (int)strlen(t);
+	float px = wx / 128 - n * size * 0.55f, py = wy / 128 - size * 0.7f;
+	if (px < -126 || px + n * size * 1.1f > 126 || py < -126 || py + size * 1.4f > 126) return;
+	v_printString((int8_t)px, (int8_t)py, (char *)t, (uint8_t)size, (uint8_t)bright);
+}
+
+/* art-deco hotel, set back: the stepped parapet and centre fin in one path, then three neon eyebrow bands across the
+   front, zigzagging up (each lit in turn) */
+static void draw_deco(float x, float y, float s)
+{
+	static const float deco[][2] = {
+		{ -1, 0 }, { -1, 0.62f }, { -0.75f, 0.62f }, { -0.75f, 0.72f }, { -0.45f, 0.72f }, { -0.45f, 0.8f },
+		{ -0.12f, 0.8f }, { -0.12f, 0.96f }, { 0, 1.0f }, { 0.12f, 0.96f }, { 0.12f, 0.8f }, { 0.45f, 0.8f },
+		{ 0.45f, 0.72f }, { 0.75f, 0.72f }, { 0.75f, 0.62f }, { 1, 0.62f }, { 1, 0 },
+		{ 1, 0.2f }, { -1, 0.2f }, { -1, 0.36f }, { 1, 0.36f }, { 1, 0.5f }, { -1, 0.5f } };
+	float h = 5200 * s, w = 1900 * s;
+	if (h < 150) { line(x, y, x, y + h, 50); return; }
+	box(x - w, y, x + w, y + h);
+	if (h < 900) {                                              /* far: a block with its fin */
+		line(x - w, y, x - w, y + h * 0.7f, 60);
+		line(x - w, y + h * 0.7f, x, y + h, 60);
+		line(x, y + h, x + w, y + h * 0.7f, 60);
+		line(x + w, y + h * 0.7f, x + w, y, 60);
+		return;
+	}
+	/* the bands pulse together, wall steps included: every brightness change costs the cartridge time (a chase, each
+	   band its own level, cost it about 350 E cycles a frame) */
+	int n = h > 2200 ? 23 : 17, bands = g_tick / 15 & 1 ? 115 : 60;
+	for (int i = 1; i < n; i++) {
+		int b = i >= 7 && i <= 10 ? 100 : i > 16 ? bands : 70;   /* outline, the fin's neon, the bands */
+		line(x + deco[i - 1][0] * w, y + deco[i - 1][1] * h, x + deco[i][0] * w, y + deco[i][1] * h, b);
+	}
+}
+
+/* kerbside motel sign: a pole and an arrow board pointing at the road in one path; MOTEL on it and a blinking
+   HOURLY under it when near */
+static void draw_motel(float x, float y, float s, int side)
+{
+	float h = 4200 * s, bw = 1500 * s, bh = 450 * s, by = y + h * 0.78f, d = side < 0 ? bw : -bw;
+	if (h < 150) { line(x, y, x, y + h, 50); return; }
+	box(x - 60, y, x + 60, by - bh);
+	box(x - bw, by - bh, x + bw, by + bh);
+	if (h < 700) {                                              /* far: pole and board */
+		line(x, y, x, by, 55);
+		line(x - d, by, x + d, by, 95);
+		return;
+	}
+	line(x, y, x, by - bh, 55);                                 /* pole, then round the board from its foot */
+	line(x, by - bh, x - d, by - bh, 100);
+	line(x - d, by - bh, x - d, by + bh, 100);
+	line(x - d, by + bh, x + d * 0.7f, by + bh, 100);
+	line(x + d * 0.7f, by + bh, x + d, by, 100);                /* the arrow's tip */
+	line(x + d, by, x + d * 0.7f, by - bh, 100);
+	line(x + d * 0.7f, by - bh, x, by - bh, 100);
+	int size = (int)(2.8f * s);
+	g_text(x - d * 0.15f, by, "MOTEL", size, 110);
+	if (g_tick / 20 & 1) g_text(x - d * 0.15f, by - bh - size * 230, "HOURLY", size * 3 / 4, 120);
+}
+
+/* pink neon flamingo on one leg, facing the road: leg, body round to the wing line, S-neck, head and bent bill */
+static void draw_flamingo(float x, float y, float s, int side)
+{
+	static const float bird[][2] = {
+		{ 0, 0 }, { 0, 0.45f }, { 0.22f, 0.48f }, { 0.3f, 0.58f }, { 0.14f, 0.66f }, { -0.15f, 0.64f }, { -0.38f, 0.52f },
+		{ 0, 0.45f }, { 0.14f, 0.66f }, { 0.06f, 0.78f }, { 0.2f, 0.9f }, { 0.16f, 1.0f }, { 0.26f, 1.04f },
+		{ 0.34f, 0.96f }, { 0.3f, 0.9f } };
+	float h = 2800 * s, w = 1800 * s, d = side < 0 ? w : -w;   /* a big roadside sign, not a lawn ornament */
+	if (h < 150) { line(x, y, x, y + h, 55); return; }
+	box(x - w * 0.45f, y, x + w * 0.45f, y + h * 1.04f);
+	int b = g_tick / 30 & 1 ? 110 : 85;                         /* a slow neon pulse */
+	if (h < 500) {                                              /* far: leg, body, neck */
+		line(x, y, x, y + h * 0.45f, 60);
+		line(x - d * 0.38f, y + h * 0.52f, x + d * 0.3f, y + h * 0.58f, b);
+		line(x + d * 0.3f, y + h * 0.58f, x + d * 0.2f, y + h, b);
+		return;
+	}
+	for (unsigned i = 1; i < sizeof bird / sizeof bird[0]; i++)
+		line(x + bird[i - 1][0] * d, y + bird[i - 1][1] * h, x + bird[i][0] * d, y + bird[i][1] * h, i == 1 ? 60 : b);
 }
