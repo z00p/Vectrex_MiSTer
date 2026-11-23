@@ -9,7 +9,9 @@
    OVERSEAS HIGHWAY: a long bridge over open sea, railed like the causeway, the old bridge on its piers alongside (a
    span missing here and there), channel markers, pelicans, mile markers counting down, low keys and a reef light.
    SPACE COAST: an assembly building and launch towers on the horizon, a rocket that lifts off now and then, display
-   rockets, tracking dishes, scrub and a ROCKET XING sign. */
+   rockets, tracking dishes, scrub and a ROCKET XING sign.
+   COASTER PARK: dusk under the moon, a coaster on the horizon with a train running it now and then, a drop tower,
+   a loop of track and a turning Ferris wheel by the road, palms and HANDS UP! signs; the road rolls like the ride. */
 
 #define G_SUN_R     5600.0f       /* sun radius */
 #define G_SUN_UP     900.0f       /* its centre above the horizon */
@@ -306,7 +308,7 @@ static int g_sky_light(float cx)
 	g_tick++;
 	float w = g_look_w(LK_CAUSEWAY);
 	if (w > 0.5f) { g_sun(cx, 2 * w - 1); return 1; }
-	if (g_look_w(LK_NEONST) > 0.5f) { g_moon(cx); return 1; }
+	if (g_look_w(LK_NEONST) + g_look_w(LK_COASTER) > 0.5f) { g_moon(cx); return 1; }   /* the neon route: night */
 	return 0;
 }
 
@@ -562,4 +564,102 @@ static void draw_xing(float x, float y, float s)
 	int size = (int)(1.6f * s);
 	g_text(x, cy + size * 90, "ROCKET", size, 100);
 	g_text(x, cy - size * 110, "XING", size, 100);
+}
+
+/* ---- COASTER PARK: a theme park by the road at dusk, under the moon. On the horizon the coaster's lift hill, the
+   drop, a camelback and a loop, with a drop tower beyond; a train runs the track now and then. By the road: a big
+   loop of track on its legs, a Ferris wheel turning, palms, and HANDS UP! signs at the kerb. ---- */
+#define G_TRAIN_EVERY 500         /* frames per run of the horizon train, waiting in the station included */
+
+/* horizon, units of 320: the station, the lift hill, the drop, a camelback, the loop (it crosses its own track,
+   like the real thing seen side on), the run back, then the drop tower; one path. Indices G_TRACK_A..G_TRACK_B are
+   the track the train runs */
+static const short cst_x[] = { 0, 10, 16, 22, 46, 50, 56, 64, 68, 72, 80, 85, 88, 89, 88, 85, 82, 79, 78, 79, 82, 86,
+	96, 112, 120, 140, 141, 145, 146, 170, 200, 240, 280, 320 };
+static const short cst_h[] = { 150, 220, 300, 300, 3400, 3300, 250, 1500, 1650, 1500, 250, 330, 800, 1300, 1800, 2100,
+	2150, 1950, 1450, 900, 450, 320, 300, 300, 300, 200, 4200, 4200, 200, 260, 160, 240, 180, 150 };
+#define G_TRACK_A  3              /* the station end, where the lift hill starts */
+#define G_TRACK_B 23              /* back at the station */
+/* frames the train spends on each stretch of track from G_TRACK_A: slow up the chain lift, quick after */
+static const unsigned char trk_t[G_TRACK_B - G_TRACK_A] = { 150, 10, 12, 14, 8, 8, 12, 8, 6, 6, 6, 6, 6, 6, 6, 6, 6,
+	8, 14, 24 };
+
+static void g_sky_coaster(float f)
+{
+	ridge(cst_x, cst_h, (int)(sizeof cst_x / sizeof cst_x[0]), 320, 45, f);
+	int b = (int)(110 * f);
+	if (b < 8) return;
+	unsigned t = g_tick % G_TRAIN_EVERY;
+	int k = G_TRACK_A;
+	for (; k < G_TRACK_B && t >= trk_t[k - G_TRACK_A]; k++) t -= trk_t[k - G_TRACK_A];
+	if (k >= G_TRACK_B) return;                                  /* in the station */
+	float p = (float)t / trk_t[k - G_TRACK_A], unit = SKY_SPAN / 320;
+	float dx = (cst_x[k + 1] - cst_x[k]) * unit, dy = (float)(cst_h[k + 1] - cst_h[k]);
+	float len = sqrtf(dx * dx + dy * dy), tl = len < 600 ? len : 600;   /* the train, world units along the track */
+	for (int rep = -1; rep <= 1; rep++) {
+		float x = -SKY_SPAN / 2 - sky_off + rep * SKY_SPAN + cst_x[k] * unit + p * dx, y = hz + cst_h[k] + p * dy;
+		if (x < SCR_L - 600 || x > SCR_R + 600) continue;
+		sline(x - dx / len * tl, y - dy / len * tl, x, y, b);
+	}
+}
+
+/* a loop of coaster track on its legs, set back: up the far leg, down into the loop, round it and out over the near
+   leg to the ground, one path */
+static void draw_loop(float x, float y, float s, int side)
+{
+	static const float lp[][2] = { { -1, 0 }, { -1, 0.2f }, { -0.55f, 0.1f }, { -0.12f, 0.03f }, { 0.22f, 0.07f },
+		{ 0.42f, 0.24f }, { 0.48f, 0.47f }, { 0.42f, 0.7f }, { 0.26f, 0.86f }, { 0.05f, 0.93f }, { -0.16f, 0.88f },
+		{ -0.32f, 0.74f }, { -0.4f, 0.53f }, { -0.36f, 0.31f }, { -0.2f, 0.14f }, { 0.08f, 0.08f }, { 0.55f, 0.12f },
+		{ 1, 0.24f }, { 1, 0 } };
+	static const float lf[][2] = { { -1, 0 }, { -1, 0.2f }, { -0.1f, 0.03f }, { 0.45f, 0.4f }, { 0.1f, 0.92f },
+		{ -0.38f, 0.55f }, { -0.1f, 0.1f }, { 1, 0.24f }, { 1, 0 } };   /* far: the same in nine points */
+	float h = 4200 * s, w = 2400 * s * side;
+	if (h < 150) { line(x, y, x, y + h, 50); return; }
+	box(x - fabsf(w), y, x + fabsf(w), y + h);
+	if (h < 1600) {
+		for (unsigned i = 1; i < sizeof lf / sizeof lf[0]; i++)
+			line(x + lf[i - 1][0] * w, y + lf[i - 1][1] * h, x + lf[i][0] * w, y + lf[i][1] * h, 70);
+		return;
+	}
+	for (unsigned i = 1; i < sizeof lp / sizeof lp[0]; i++)
+		line(x + lp[i - 1][0] * w, y + lp[i - 1][1] * h, x + lp[i][0] * w, y + lp[i][1] * h, 75);
+}
+
+/* Ferris wheel, set back: the A-frame legs up to the hub and down, the rim, and two spokes across it that turn */
+static void draw_wheel(float x, float y, float s)
+{
+	float r = 1500 * s, hy = y + 1.15f * r;
+	if (r < 100) { line(x, y, x, y + 2.3f * r, 50); return; }
+	box(x - r, y, x + r, hy + r);
+	line(x - 0.6f * r, y, x, hy, 60);                           /* legs */
+	line(x, hy, x + 0.6f * r, y, 60);
+	int n = r > 700 ? 12 : 6;
+	float px = x + r, py = hy;
+	for (int k = 1; k <= n; k++) {                              /* the rim, from its right */
+		float a = 2 * PI * k / n, qx = x + r * cosf(a), qy = hy + r * sinf(a);
+		line(px, py, qx, qy, 75);
+		px = qx; py = qy;
+	}
+	if (r < 400) return;
+	float a = (g_tick % 360) * (PI / 180), c = r * cosf(a), sn = r * sinf(a);
+	line(x - c, hy - sn, x + c, hy + sn, 75);                   /* spokes, at the rim's brightness: one change less */
+	line(x + sn, hy - c, x - sn, hy + c, 75);
+}
+
+/* HANDS UP! at the kerb: the post and a board, its words on it when near */
+static void draw_hands(float x, float y, float s)
+{
+	float h = 2300 * s, bw = 900 * s, bh = 700 * s, by = y + h - bh;
+	if (h < 150) { line(x, y, x, y + h, 50); return; }
+	box(x - bw, y, x + bw, y + h);
+	line(x, y, x, by, 55);                                      /* post, then round the board */
+	if (h < 500) { line(x - bw, by + bh * 0.5f, x + bw, by + bh * 0.5f, 80); return; }
+	line(x, by, x + bw, by, 85);
+	line(x + bw, by, x + bw, y + h, 85);
+	line(x + bw, y + h, x - bw, y + h, 85);
+	line(x - bw, y + h, x - bw, by, 85);
+	line(x - bw, by, x, by, 85);
+	int size = (int)(1.6f * s);
+	g_text(x, by + bh * 0.68f, "HANDS", size, 100);
+	g_text(x, by + bh * 0.28f, "UP!", size, 100);
 }
