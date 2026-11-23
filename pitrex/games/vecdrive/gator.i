@@ -5,7 +5,9 @@
    SUNSET CAUSEWAY: a big striped sun on the horizon, a far bridge and a palm key, railings along the road, and
    palms, lamps, pelicans on pilings and sailing boats beside it.
    EVERGLADES: cypress hummocks, reeds, mangroves, a gator by the road and airboats.
-   NEON STRIP: night, a crescent moon, art-deco hotels, motel signs and a neon flamingo. */
+   NEON STRIP: night, a crescent moon, art-deco hotels, motel signs and a neon flamingo.
+   OVERSEAS HIGHWAY: a long bridge over open sea, railed like the causeway, the old bridge on its piers alongside (a
+   span missing here and there), channel markers, pelicans, mile markers counting down, low keys and a reef light. */
 
 #define G_SUN_R     5600.0f       /* sun radius */
 #define G_SUN_UP     900.0f       /* its centre above the horizon */
@@ -115,35 +117,66 @@ static void draw_boat(float x, float y, float s)
 	if (h > 900) line(x - w * 1.1f, y - h * 0.05f, x + w * 0.4f, y - h * 0.05f, 40);
 }
 
-/* railing down one side (-1 / 1): a comb in ONE path, outwards: along the rail, down and up each near post. Points
-   are kept to the track's segments so the posts travel with the road, except the rail's near end, which is held at
-   a fixed depth (G_RAIL_Z segments ahead) so it doesn't jump. It stops where the road is hidden or splits.
-   One path on purpose: the cartridge re-centres the beam at jumps, and separate posts and ripples broke its frame. */
-static void g_rail(int base, int side)
+/* the old bridge beside OVERSEAS HIGHWAY: its deck at the road's height, piers down to the water, one span in every
+   G_OLD_EVERY segments missing (both multiples of the pier step, so a gap runs pier to pier) */
+#define G_OLD_X        5.2f       /* road half widths out, left of the road: clear of the scenery (3.6 at most) */
+#define G_OLD_FOOT  -900.0f       /* the water, world units below the road */
+#define G_OLD_STEP       6        /* a pier every 6 segments */
+#define G_OLD_EVERY     90
+#define G_OLD_GAP       12
+#define G_OLD_PIER_FAR  18        /* the cart: piers out to 30 took its checkpoint stretch to 30,485 (gate 30,300) */
+#define G_OLD_FAR       40
+
+/* a comb down one side (-1 / 1), xo road half widths out from the centre: ONE path, outwards, along its top (`top`
+   world units above the road) and down to `foot` and back up at every `step`th segment closer than post_far, out to
+   `far` segments. Points are kept to the track's segments so the posts travel with the road, except the near end,
+   which is held at a fixed depth (G_RAIL_Z segments ahead) so it doesn't jump. ok(i) says whether segment i has
+   it; it also stops where the road is hidden or splits. One path on purpose: the cartridge re-centres the beam at
+   jumps, and separate posts and ripples broke its frame. */
+static void g_comb(int base, int side, float xo, float top, float foot, int step, int post_far, int far,
+                   int (*ok)(int), int b_near, int b_far, int b_post)
 {
-	float px = 0, py = 0;
+	float px = 0, py = 0, xw = side * xo * ROAD_W;
 	int have = 0;
-	if (proj[G_RAIL_Z - 1].vis && proj[G_RAIL_Z].vis && get_seg(base + G_RAIL_Z)->fork <= 0 &&
-	    LOOK(get_seg(base + G_RAIL_Z)->theme) == LK_CAUSEWAY) {
+	if (proj[G_RAIL_Z - 1].vis && proj[G_RAIL_Z].vis && ok(base + G_RAIL_Z)) {
 		const proj_t *a = &proj[G_RAIL_Z - 1], *c = &proj[G_RAIL_Z];
 		float s = FOV / (G_RAIL_Z * SEG_LEN), t = (a->scale - s) / (a->scale - c->scale);   /* straight on screen */
-		px = a->x + (c->x - a->x) * t + side * G_RAIL_X * ROAD_W * s;
-		py = a->sy + (c->sy - a->sy) * t + G_RAIL_H * s;
+		px = a->x + (c->x - a->x) * t + xw * s;
+		py = a->sy + (c->sy - a->sy) * t + top * s;
 		have = 1;
 	}
-	for (int n = G_RAIL_Z; n < G_RAIL_FAR; n++) {
-		const seg_t *sg = get_seg(base + n);
-		if (!proj[n].vis || sg->fork > 0 || LOOK(sg->theme) != LK_CAUSEWAY) { have = 0; continue; }
-		int post = (base + n) % G_RAIL_STEP == 0;
-		if (have && !post && n != G_RAIL_FAR - 1) continue;
-		float s = proj[n].scale, x = proj[n].x + side * G_RAIL_X * ROAD_W * s, y = proj[n].sy + G_RAIL_H * s;
-		if (have) line(px, py, x, y, n < 18 ? 70 : 50);
-		if (post && n < G_POST_FAR) {
-			line(x, y, x, proj[n].sy, 55);
-			line(x, proj[n].sy, x, y, 55);
+	for (int n = G_RAIL_Z; n < far; n++) {
+		if (!proj[n].vis || !ok(base + n)) { have = 0; continue; }
+		int post = (base + n) % step == 0;
+		if (have && !post && n != far - 1) continue;
+		float s = proj[n].scale, x = proj[n].x + xw * s, y = proj[n].sy + top * s, fy = proj[n].sy + foot * s;
+		if (have) line(px, py, x, y, n < 18 ? b_near : b_far);
+		if (post && n < post_far) {
+			line(x, y, x, fy, b_post);
+			line(x, fy, x, y, b_post);
 		}
 		px = x; py = y; have = 1;
 	}
+}
+
+static int g_rail_ok(int i)
+{
+	const seg_t *sg = get_seg(i);
+	return sg->fork <= 0 && (LOOK(sg->theme) == LK_CAUSEWAY || LOOK(sg->theme) == LK_OVERSEAS);
+}
+
+static int g_old_ok(int i)
+{
+	const seg_t *sg = get_seg(i);
+	return sg->fork <= 0 && LOOK(sg->theme) == LK_OVERSEAS && i % G_OLD_EVERY >= G_OLD_GAP;
+}
+
+/* the railing down one side (SUNSET CAUSEWAY, OVERSEAS HIGHWAY); on the left the old bridge goes first (one more
+   beam jump, back to the rail's near end) */
+static void g_rail(int base, int side)
+{
+	if (side < 0) g_comb(base, side, G_OLD_X, 0, G_OLD_FOOT, G_OLD_STEP, G_OLD_PIER_FAR, G_OLD_FAR, g_old_ok, 50, 40, 45);
+	g_comb(base, side, G_RAIL_X, G_RAIL_H, 0, G_RAIL_STEP, G_POST_FAR, G_RAIL_FAR, g_rail_ok, 70, 50, 55);
 }
 
 /* ---- EVERGLADES: a swamp road at dusk. Cypress hummocks on the horizon, reeds, mangroves on their arching roots,
@@ -371,4 +404,60 @@ static void draw_flamingo(float x, float y, float s, int side)
 	}
 	for (unsigned i = 1; i < sizeof bird / sizeof bird[0]; i++)
 		line(x + bird[i - 1][0] * d, y + bird[i - 1][1] * h, x + bird[i][0] * d, y + bird[i][1] * h, i == 1 ? 60 : b);
+}
+
+/* ---- OVERSEAS HIGHWAY: the long bridge over open sea. The old bridge runs alongside on the left (g_rail), channel
+   markers and pelicans stand in the water, mile markers count down at the kerb. Kept sparse on purpose: open water,
+   and the railings already cost what the causeway's do. ---- */
+
+/* horizon: one path of low keys, a lattice reef light on its platform, and a key with a palm; shimmer on the sea */
+static void g_sky_overseas(float f)
+{
+	static const short sea_x[] = { 8, 12, 20, 26, 58, 60, 63, 64, 64, 66, 66, 67, 70, 72,
+		108, 112, 116, 117, 114, 117, 121, 117, 118, 122, 128 };   /* units of 160 */
+	static const short sea_h[] = { 0, 240, 290, 0, 0, 180, 180, 2100, 2450, 2450, 2100, 180, 180, 0,
+		0, 230, 260, 1050, 850, 1050, 900, 1050, 260, 240, 0 };
+	ridge(sea_x, sea_h, 25, 160, 45, f);
+	glints(6, 6100.0f, 900, 40, f);
+}
+
+/* channel marker on its piling out in the water: a red triangle or a green square board, the piling and board in
+   one path from the water up and round */
+static void draw_marker(float x, float y, float s, int square)
+{
+	float h = 2400 * s, b = 520 * s, by = y + h * 0.72f;
+	if (h < 150) { line(x, y, x, y + h, 55); return; }
+	box(x - b, y, x + b, by + 2 * b);
+	line(x, y, x, by, 60);                                      /* piling */
+	if (h < 600) { line(x - b, by, x + b, by, 75); return; }    /* far: the board edge on */
+	if (square) {
+		line(x, by, x + b, by, 75);
+		line(x + b, by, x + b, by + 2 * b, 75);
+		line(x + b, by + 2 * b, x - b, by + 2 * b, 75);
+		line(x - b, by + 2 * b, x - b, by, 75);
+		line(x - b, by, x, by, 75);
+	} else {
+		line(x, by, x + b, by, 75);
+		line(x + b, by, x, by + 1.8f * b, 75);
+		line(x, by + 1.8f * b, x - b, by, 75);
+		line(x - b, by, x, by, 75);
+	}
+}
+
+/* mile marker at the kerb: a post and a small board, its number on it when near. They count down towards the end of
+   the run, as they do on the real road; mm is worked out from the segment */
+static void draw_milepost(float x, float y, float s, int mm)
+{
+	float h = 1500 * s, bw = 420 * s, bh = 560 * s, by = y + h - bh;
+	if (h < 150) { line(x, y, x, y + h, 50); return; }
+	box(x - bw, y, x + bw, y + h);
+	line(x, y, x, by, 55);                                      /* post, then round the board */
+	if (h < 500) { line(x, by, x, y + h, 75); return; }
+	line(x, by, x + bw, by, 75);
+	line(x + bw, by, x + bw, y + h, 75);
+	line(x + bw, y + h, x - bw, y + h, 75);
+	line(x - bw, y + h, x - bw, by, 75);
+	line(x - bw, by, x, by, 75);
+	char t[3] = { (char)('0' + mm / 10 % 10), (char)('0' + mm % 10), 0 };
+	g_text(x, by + bh * 0.5f, mm < 10 ? t + 1 : t, (int)(1.9f * s), 100);
 }

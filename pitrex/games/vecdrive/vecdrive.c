@@ -109,7 +109,7 @@ void v_printString(int8_t x, int8_t y, char *string, uint8_t textSize, uint8_t b
 /* looks: VecDrive's themes, which also own the sky silhouettes, road shapes and roadside styles */
 enum { SEA, DESERT, CITY, FOREST, CANYON, ALPINE, LAKESIDE, VOLCANO, NEON,
 #ifdef VD_EDITION_GATOR
-       LK_CAUSEWAY, LK_GLADES, LK_NEONST,   /* Gator Highway's own looks */
+       LK_CAUSEWAY, LK_GLADES, LK_NEONST, LK_OVERSEAS,   /* Gator Highway's own looks */
 #endif
        N_LOOKS };
 #ifdef VD_EDITION_GATOR
@@ -120,7 +120,7 @@ static const char *theme_name[N_THEMES] = {
 	"HURRICANE RUN", "KEYS FINISH", "SKYLINE NIGHT", "CASINO MILE"
 };
 static const unsigned char th_look[N_THEMES] = {
-	LK_CAUSEWAY, LK_GLADES, LK_NEONST, SEA, DESERT, CITY, FOREST, SEA, CITY, NEON
+	LK_CAUSEWAY, LK_GLADES, LK_NEONST, LK_OVERSEAS, DESERT, CITY, FOREST, SEA, CITY, NEON
 };
 #define LOOK(t) (th_look[t])
 #else
@@ -135,6 +135,7 @@ enum { OBJ_NONE, OBJ_PALM, OBJ_ROUND, OBJ_CACTUS, OBJ_ROCK, OBJ_LAMP, OBJ_PINE, 
        OBJ_TOWER, OBJ_FORKSIGN, OBJ_FINISH, OBJ_CHECK, OBJ_PORTAL,
 #ifdef VD_EDITION_GATOR
        OBJ_PELICAN, OBJ_BOAT, OBJ_MANGROVE, OBJ_GATOR, OBJ_AIRBOAT, OBJ_DECO, OBJ_MOTEL, OBJ_FLAMINGO,
+       OBJ_MARKER, OBJ_MILEPOST,
 #endif
 };
 #define OBJ_GANTRY(o) ((o) == OBJ_FORKSIGN || (o) == OBJ_FINISH || (o) == OBJ_CHECK || (o) == OBJ_PORTAL)
@@ -267,6 +268,11 @@ static const spec_t sp_neon[] = {  /* flat city night, sharp S-bends */
 	{10,20,10,45,1}, {10,25,10,0,-1} };
 static const spec_t sp_calm[] = {  /* transition zones: level-ish ground */
 	{15,40,15,0,1}, {15,40,15,15,-1}, {15,40,15,-15,1}, {15,40,15,0,-1} };
+#ifdef VD_EDITION_GATOR
+static const spec_t sp_bridge[] = {  /* OVERSEAS HIGHWAY: long, nearly level spans, gentle bends */
+	{20,60,20,0,0}, {20,40,20,15,2}, {20,60,20,0,-2}, {20,40,20,-15,0}, {20,40,20,20,2},
+	{20,50,20,0,-2} };
+#endif
 #define SPECS(a) a, (int)(sizeof a / sizeof a[0])
 static const struct { const spec_t *s; int n; } th_spec[N_LOOKS] = {
 	{ SPECS(sp_sea) }, { SPECS(sp_desert) }, { SPECS(sp_city) }, { SPECS(sp_forest) },
@@ -276,6 +282,7 @@ static const struct { const spec_t *s; int n; } th_spec[N_LOOKS] = {
 	{ SPECS(sp_sea) },            /* LK_CAUSEWAY */
 	{ SPECS(sp_lake) },           /* LK_GLADES */
 	{ SPECS(sp_neon) },           /* LK_NEONST */
+	{ SPECS(sp_bridge) },         /* LK_OVERSEAS */
 #endif
 };
 
@@ -299,6 +306,7 @@ static const struct { unsigned char spacing, n, kind[5]; signed char dash, kerb;
 	/* CAUSEWAY */ { 5, 5, { OBJ_PALM, OBJ_PELICAN, OBJ_LAMP, OBJ_PALM, OBJ_BOAT }, 3, -1, 1 },
 	/* GLADES   */ { 5, 5, { OBJ_REED, OBJ_MANGROVE, OBJ_GATOR, OBJ_REED, OBJ_AIRBOAT }, 7, -1, 1 },   /* no kerbs: a country road */
 	/* NEONST   */ { 5, 5, { OBJ_PALM, OBJ_MOTEL, OBJ_DECO, OBJ_PALM, OBJ_FLAMINGO }, 3, 7, 1 },
+	/* OVERSEAS */ { 6, 5, { OBJ_MARKER, OBJ_PELICAN, OBJ_MILEPOST, OBJ_PELICAN, OBJ_MARKER }, 3, -1, 1 },   /* open water */
 #endif
 };
 
@@ -310,6 +318,8 @@ static unsigned char obj_lat(int obj, int k)
 	if (obj == OBJ_BOAT || obj == OBJ_AIRBOAT) return 2;  /* out on the water */
 	if (obj == OBJ_GATOR) return 0;                      /* basking by the road */
 	if (obj == OBJ_DECO) return 2;                       /* hotels stand back */
+	if (obj == OBJ_MARKER) return 2;                     /* out in the channel */
+	if (obj == OBJ_MILEPOST) return 0;                   /* at the kerb */
 #endif
 	return (unsigned char)((k * 2) % 3);
 }
@@ -702,6 +712,9 @@ static void sky_theme(int th, float f)
 		break;
 	case LK_NEONST:
 		g_sky_strip(f);
+		break;
+	case LK_OVERSEAS:
+		g_sky_overseas(f);
 		break;
 #endif
 	}
@@ -1257,6 +1270,8 @@ static void draw_object(const seg_t *sg, float cx, float sy, float s, float hw)
 	case OBJ_DECO:     draw_deco(x + o * 1.2f, sy, s); break;
 	case OBJ_MOTEL:    draw_motel(lx, sy, s, sg->side); break;
 	case OBJ_FLAMINGO: draw_flamingo(x, sy, s, sg->side); break;
+	case OBJ_MARKER:   draw_marker(x, sy, s, hsh((unsigned)(sg - seg)) & 1); break;
+	case OBJ_MILEPOST: { int mm = 70 - (int)(sg - seg) / 30; draw_milepost(x, sy, s, mm < 0 ? 0 : mm); } break;
 #endif
 	case OBJ_TOWER:    draw_tower(x + o * 1.2f, sy, s, hsh((unsigned)(sg - seg))); break;   /* further back: near, a tower's long
 	                                                                                      walls run off the side, not up the screen */
