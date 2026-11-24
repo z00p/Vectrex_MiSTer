@@ -109,7 +109,7 @@ void v_printString(int8_t x, int8_t y, char *string, uint8_t textSize, uint8_t b
 /* looks: VecDrive's themes, which also own the sky silhouettes, road shapes and roadside styles */
 enum { SEA, DESERT, CITY, FOREST, CANYON, ALPINE, LAKESIDE, VOLCANO, NEON,
 #ifdef VD_EDITION_GATOR
-       LK_CAUSEWAY, LK_GLADES, LK_NEONST, LK_OVERSEAS, LK_SPACE, LK_COASTER, LK_KEYS,   /* Gator Highway's own looks */
+       LK_CAUSEWAY, LK_GLADES, LK_NEONST, LK_OVERSEAS, LK_SPACE, LK_COASTER, LK_KEYS, LK_STORM,   /* Gator Highway's own looks */
 #endif
        N_LOOKS };
 #ifdef VD_EDITION_GATOR
@@ -120,7 +120,7 @@ static const char *theme_name[N_THEMES] = {
 	"HURRICANE RUN", "KEYS FINISH", "SKYLINE NIGHT", "CASINO MILE"
 };
 static const unsigned char th_look[N_THEMES] = {
-	LK_CAUSEWAY, LK_GLADES, LK_NEONST, LK_OVERSEAS, LK_SPACE, LK_COASTER, FOREST, LK_KEYS, CITY, NEON
+	LK_CAUSEWAY, LK_GLADES, LK_NEONST, LK_OVERSEAS, LK_SPACE, LK_COASTER, LK_STORM, LK_KEYS, CITY, NEON
 };
 #define LOOK(t) (th_look[t])
 #define G_BUOY_BACK 20            /* KEYS FINISH: the southernmost buoy, segments before the end of the approach straight */
@@ -136,7 +136,7 @@ enum { OBJ_NONE, OBJ_PALM, OBJ_ROUND, OBJ_CACTUS, OBJ_ROCK, OBJ_LAMP, OBJ_PINE, 
        OBJ_TOWER, OBJ_FORKSIGN, OBJ_FINISH, OBJ_CHECK, OBJ_PORTAL,
 #ifdef VD_EDITION_GATOR
        OBJ_PELICAN, OBJ_BOAT, OBJ_MANGROVE, OBJ_GATOR, OBJ_AIRBOAT, OBJ_DECO, OBJ_MOTEL, OBJ_FLAMINGO,
-       OBJ_MARKER, OBJ_MILEPOST, OBJ_ROCKET, OBJ_DISH, OBJ_XING, OBJ_LOOP, OBJ_WHEEL, OBJ_HANDS, OBJ_BUOY,
+       OBJ_MARKER, OBJ_MILEPOST, OBJ_ROCKET, OBJ_DISH, OBJ_XING, OBJ_LOOP, OBJ_WHEEL, OBJ_HANDS, OBJ_BUOY, OBJ_BENTPALM, OBJ_EVAC,
 #endif
 };
 #define OBJ_GANTRY(o) ((o) == OBJ_FORKSIGN || (o) == OBJ_FINISH || (o) == OBJ_CHECK || (o) == OBJ_PORTAL)
@@ -282,6 +282,9 @@ static const spec_t sp_coaster[] = {  /* COASTER PARK: the road rolls like the r
 static const spec_t sp_keys[] = {  /* KEYS FINISH: low and level between the keys, easy bends */
 	{20,60,20,0,0}, {20,40,20,15,1}, {20,60,20,0,-1}, {20,40,20,-15,0}, {20,40,20,20,1},
 	{20,50,20,0,-1} };
+static const spec_t sp_storm[] = {  /* HURRICANE RUN: a coast road, a few long bends, small rises */
+	{20,60,20,0,2}, {20,40,20,25,-2}, {20,60,20,0,3}, {20,40,20,-25,-3}, {20,40,20,30,2},
+	{20,50,20,0,-2} };
 #endif
 #define SPECS(a) a, (int)(sizeof a / sizeof a[0])
 static const struct { const spec_t *s; int n; } th_spec[N_LOOKS] = {
@@ -296,6 +299,7 @@ static const struct { const spec_t *s; int n; } th_spec[N_LOOKS] = {
 	{ SPECS(sp_space) },          /* LK_SPACE */
 	{ SPECS(sp_coaster) },        /* LK_COASTER */
 	{ SPECS(sp_keys) },           /* LK_KEYS */
+	{ SPECS(sp_storm) },          /* LK_STORM */
 #endif
 };
 
@@ -323,6 +327,7 @@ static const struct { unsigned char spacing, n, kind[5]; signed char dash, kerb;
 	/* SPACE    */ { 5, 5, { OBJ_GRASS, OBJ_DISH, OBJ_PALM, OBJ_XING, OBJ_ROCKET }, 3, 7, 1 },   /* grass = scrub */
 	/* COASTER  */ { 6, 5, { OBJ_PALM, OBJ_LOOP, OBJ_HANDS, OBJ_PALM, OBJ_WHEEL }, 3, 7, 1 },
 	/* KEYS     */ { 5, 5, { OBJ_PALM, OBJ_HUT, OBJ_MILEPOST, OBJ_PALM, OBJ_BOAT }, 3, -1, 1 },   /* hut = stilt house */
+	/* STORM    */ { 5, 5, { OBJ_BENTPALM, OBJ_EVAC, OBJ_HUT, OBJ_BENTPALM, OBJ_GRASS }, 3, 7, 1 },   /* hut = boarded-up shack */
 #endif
 };
 
@@ -339,7 +344,7 @@ static unsigned char obj_lat(int obj, int k)
 	if (obj == OBJ_ROCKET) return 2;                     /* display rockets stand back */
 	if (obj == OBJ_XING) return 0;
 	if (obj == OBJ_LOOP || obj == OBJ_WHEEL) return 2;   /* rides stand back */
-	if (obj == OBJ_HANDS) return 0;
+	if (obj == OBJ_HANDS || obj == OBJ_EVAC) return 0;
 #endif
 	return (unsigned char)((k * 2) % 3);
 }
@@ -749,6 +754,9 @@ static void sky_theme(int th, float f)
 		break;
 	case LK_KEYS:
 		g_sky_keys(f);
+		break;
+	case LK_STORM:
+		g_sky_storm(f);
 		break;
 #endif
 	}
@@ -1314,7 +1322,9 @@ static void draw_object(const seg_t *sg, float cx, float sy, float s, float hw)
 	case OBJ_XING:     draw_xing(lx, sy, s); break;
 	case OBJ_LOOP:     draw_loop(x + o * 1.4f, sy, s, sg->side); break;
 	case OBJ_WHEEL:    draw_wheel(x + o * 0.5f, sy, s); break;
-	case OBJ_HANDS:    draw_hands(lx, sy, s); break;
+	case OBJ_HANDS:    draw_board(lx, sy, s, "HANDS", "UP!"); break;
+	case OBJ_BENTPALM: draw_bentpalm(x, sy, s); break;
+	case OBJ_EVAC:     draw_board(lx, sy, s, "EVAC", "ROUTE"); break;
 	case OBJ_BUOY:     draw_buoy(x, sy, s); break;
 #endif
 	case OBJ_TOWER:    draw_tower(x + o * 1.2f, sy, s, hsh((unsigned)(sg - seg))); break;   /* further back: near, a tower's long

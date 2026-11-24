@@ -13,7 +13,9 @@
    COASTER PARK: dusk under the moon, a coaster on the horizon with a train running it now and then, a drop tower,
    a loop of track and a turning Ferris wheel by the road, palms and HANDS UP! signs; the road rolls like the ride.
    KEYS FINISH: a lighthouse with a sweeping beam and a schooner, palms, stilt houses, boats, mile markers counting
-   down to the southernmost buoy on the last straight. */
+   down to the southernmost buoy on the last straight.
+   HURRICANE RUN: a storm, no sun: a low cloud base, lightning, driving rain, palms bent over by the wind, boarded-up
+   shacks and EVAC ROUTE signs. */
 
 #define G_SUN_R     5600.0f       /* sun radius */
 #define G_SUN_UP     900.0f       /* its centre above the horizon */
@@ -311,6 +313,7 @@ static int g_sky_light(float cx)
 	float w = g_look_w(LK_CAUSEWAY);
 	if (w > 0.5f) { g_sun(cx, 2 * w - 1); return 1; }
 	if (g_look_w(LK_NEONST) + g_look_w(LK_COASTER) > 0.5f) { g_moon(cx); return 1; }   /* the neon route: night */
+	if (g_look_w(LK_STORM) > 0.5f) return 1;                    /* the storm hides the sun */
 	return 0;
 }
 
@@ -648,8 +651,8 @@ static void draw_wheel(float x, float y, float s)
 	line(x + sn, hy - c, x - sn, hy + c, 75);
 }
 
-/* HANDS UP! at the kerb: the post and a board, its words on it when near */
-static void draw_hands(float x, float y, float s)
+/* a kerbside board on its post, two words on it when near (HANDS UP!, EVAC ROUTE) */
+static void draw_board(float x, float y, float s, const char *w1, const char *w2)
 {
 	float h = 2300 * s, bw = 900 * s, bh = 700 * s, by = y + h - bh;
 	if (h < 150) { line(x, y, x, y + h, 50); return; }
@@ -662,8 +665,8 @@ static void draw_hands(float x, float y, float s)
 	line(x - bw, y + h, x - bw, by, 85);
 	line(x - bw, by, x, by, 85);
 	int size = (int)(1.6f * s);
-	g_text(x, by + bh * 0.68f, "HANDS", size, 100);
-	g_text(x, by + bh * 0.28f, "UP!", size, 100);
+	g_text(x, by + bh * 0.68f, w1, size, 100);
+	g_text(x, by + bh * 0.28f, w2, size, 100);
 }
 
 /* ---- KEYS FINISH: the last of the Keys in the afternoon sun. A key with a lighthouse whose beam sweeps round and a
@@ -707,4 +710,70 @@ static void draw_buoy(float x, float y, float s)
 	for (int i = 1; i < n; i++)
 		line(x + bu[i - 1][0] * w, y + bu[i - 1][1] * h, x + bu[i][0] * w, y + bu[i][1] * h, 85);
 	g_text(x, y + 0.52f * h, "SOUTHERNMOST", (int)(1.2f * s), 100);
+}
+
+/* ---- HURRICANE RUN: a storm coming ashore. No sun: a low cloud base right across the sky, lightning now and then, rain
+   streaks driven across the screen; palms bent over by the wind with their fronds streaming, boarded-up shacks, and
+   EVAC ROUTE signs at the kerb. The wind blows from the right (off the sea), so everything leans left. ---- */
+#define G_BOLT_EVERY  170         /* frames between lightning strikes (each strike picks its own place) */
+#define G_BOLT_LEN      5         /* frames a strike shows */
+#ifdef VD_UVMC2
+#define G_RAIN          4         /* rain streaks: each is a beam jump, and the cart pays for every jump */
+#else
+#define G_RAIN         10
+#endif
+
+/* the gusts: 0..1, slow, shared by the palms, the rain and the grass */
+static float g_gust(void) { return 0.5f + 0.5f * sinf(g_tick * 0.045f); }
+
+/* horizon: the cloud base, one path across the sky (brighter during a strike), the bolt from it down to the sea, and
+   the rain in screen space */
+static void g_sky_storm(float f)
+{
+	static const short cl_x[] = { 0, 10, 18, 26, 36, 44, 54, 62, 72, 82, 90, 100, 110, 120, 130, 140, 150, 160 };
+	static const short cl_h[] = { 4600, 4300, 4700, 4400, 4900, 4500, 4300, 4800, 4400, 4700, 4300, 4600, 5000, 4500,
+		4800, 4400, 4700, 4600 };   /* units of 160 */
+	unsigned t = g_tick % G_BOLT_EVERY, strike = t < G_BOLT_LEN;
+	ridge(cl_x, cl_h, (int)(sizeof cl_x / sizeof cl_x[0]), 160, strike ? 80 : 40, f);
+	int b = (int)(110 * f);
+	if (strike && b >= 8) {                                     /* a jagged bolt in one path, placed by the strike's number */
+		unsigned h = hsh(g_tick / G_BOLT_EVERY);
+		float x = SCR_L + 2000 + (float)(h % 1000) / 1000 * (SCR_R - SCR_L - 4000), y = hz + 4500, step = 4500 / 6.0f;
+		for (int k = 1; k <= 6; k++) {
+			float nx = x + (float)((int)(hsh(h + k) % 1400) - 700), ny = y - step;
+			sline(x, y, nx, ny, t < 2 ? b + 17 : b);
+			x = nx; y = ny;
+		}
+	}
+	int rb = (int)(45 * f);
+	if (rb < 8) return;
+	float gx = 500 + 500 * g_gust();                           /* the rain slants harder in a gust */
+	for (int k = 0; k < G_RAIN; k++) {                          /* streaks fall fast and drift left with the wind */
+		unsigned h = hsh(k * 7u + 3u), span = (unsigned)(SCR_R - SCR_L), rise = (unsigned)(SCR_T - hz);
+		float x = SCR_L + (float)((h % span + span - g_tick * 160u % span) % span);   /* integers: no float drift */
+		float y = SCR_T - (float)((h / 7u % rise + g_tick * 900u % rise) % rise);
+		sline(x, y, x - gx, y - 1300, rb);
+	}
+}
+
+/* a palm bent over by the wind: the trunk curving downwind to the crown, then each frond out downwind and back to the
+   crown, one path; the fronds flap with the gusts */
+static void draw_bentpalm(float x, float y, float s)
+{
+	float h = 3000 * s, g = g_gust(), lean = (0.25f + 0.1f * g) * h;
+	if (h < 150) { line(x, y, x - lean * 0.3f, y + h, 55); return; }
+	box(x - lean - 1400 * s, y, x + 300 * s, y + h * 1.1f);
+	float px = x, py = y;
+	for (int k = 1; k <= 3; k++) {                              /* trunk, bending more towards the top */
+		float u = k / 3.0f, qx = x - lean * u * u, qy = y + h * u;
+		line(px, py, qx, qy, 60);
+		px = qx; py = qy;
+	}
+	if (h < 600) return;
+	static const float fr[4][2] = { { -0.95f, 0.4f }, { -1.1f, 0.02f }, { -0.95f, -0.38f }, { -0.6f, -0.72f } };   /* a fan, drooping */
+	for (int k = 0; k < 4; k++) {                              /* fronds streaming downwind */
+		float fl = 1500 * s * (0.8f + 0.2f * g), flap = (g_tick / 3 + k) & 1 ? 0.08f : -0.08f;
+		line(px, py, px + fr[k][0] * fl, py + (fr[k][1] + flap) * fl, 70);
+		line(px + fr[k][0] * fl, py + (fr[k][1] + flap) * fl, px, py, 70);
+	}
 }
