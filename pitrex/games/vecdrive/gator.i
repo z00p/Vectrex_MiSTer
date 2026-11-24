@@ -11,7 +11,9 @@
    SPACE COAST: an assembly building and launch towers on the horizon, a rocket that lifts off now and then, display
    rockets, tracking dishes, scrub and a ROCKET XING sign.
    COASTER PARK: dusk under the moon, a coaster on the horizon with a train running it now and then, a drop tower,
-   a loop of track and a turning Ferris wheel by the road, palms and HANDS UP! signs; the road rolls like the ride. */
+   a loop of track and a turning Ferris wheel by the road, palms and HANDS UP! signs; the road rolls like the ride.
+   KEYS FINISH: a lighthouse with a sweeping beam and a schooner, palms, stilt houses, boats, mile markers counting
+   down to the southernmost buoy on the last straight. */
 
 #define G_SUN_R     5600.0f       /* sun radius */
 #define G_SUN_UP     900.0f       /* its centre above the horizon */
@@ -662,4 +664,47 @@ static void draw_hands(float x, float y, float s)
 	int size = (int)(1.6f * s);
 	g_text(x, by + bh * 0.68f, "HANDS", size, 100);
 	g_text(x, by + bh * 0.28f, "UP!", size, 100);
+}
+
+/* ---- KEYS FINISH: the last of the Keys in the afternoon sun. A key with a lighthouse whose beam sweeps round and a
+   schooner on the horizon; palms, stilt houses and boats by the road, mile markers counting down to the big striped
+   buoy at the southernmost point, standing by the road on the last straight. ---- */
+#define G_BEAM_TURN   200         /* frames per turn of the lighthouse lamp: 4 s */
+#define G_LIGHT_X     100         /* the lighthouse, in the skyline's units of 320 */
+
+/* horizon, units of 320: the lighthouse key (tapering tower, lantern and cap) and the schooner (bowsprit, hull, two masts
+   and their sails), one path each. No shimmer of its own: the cart's fade in from OVERSEAS HIGHWAY drew both skylines and
+   both sets of glints, and with two more keys and six glints here it reached 31,852 (gate 30,300); now 30,159 */
+static void g_sky_keys(float f)
+{
+	static const short keys_x[] = { 56, 66, 80, 96, 97, 99, 99, 100, 101, 101, 103, 110, 124, 132, 199, 201,
+		204, 204, 208, 210, 210, 213, 215, 217 };
+	static const short keys_h[] = { 0, 200, 260, 280, 280, 2400, 2650, 2850, 2650, 2400, 280, 240, 180, 0,
+		0, 100, 100, 1100, 120, 100, 900, 120, 100, 0 };
+	ridge(keys_x, keys_h, (int)(sizeof keys_x / sizeof keys_x[0]), 320, 45, f);
+	float sw = sinf(2 * PI * (g_tick % G_BEAM_TURN) / G_BEAM_TURN);
+	int b = (int)((30 + 60 * fabsf(sw)) * f);
+	if (fabsf(sw) < 0.2f || b < 8) return;                     /* the beam end on: nothing to see */
+	for (int rep = -1; rep <= 1; rep++) {
+		float x = -SKY_SPAN / 2 - sky_off + rep * SKY_SPAN + G_LIGHT_X * (SKY_SPAN / 320), y = hz + 2650;
+		float ex = x + 7000 * sw;
+		if ((x < SCR_L && ex < SCR_L) || (x > SCR_R && ex > SCR_R)) continue;
+		sline(x, y, ex, y - 250, b);
+	}
+}
+
+/* the southernmost buoy: a squat striped buoy on its base, one path: across the foot, up the left, over the dome, down the
+   right to the top stripe, across, back down the left, across the lower stripe and down the right; its name on it near */
+static void draw_buoy(float x, float y, float s)
+{
+	static const float bu[][2] = { { 0.5f, 0 }, { -0.5f, 0 }, { -0.5f, 0.62f }, { -0.42f, 0.78f }, { -0.25f, 0.9f },
+		{ 0, 0.95f }, { 0.25f, 0.9f }, { 0.42f, 0.78f }, { 0.5f, 0.62f }, { 0.5f, 0.42f }, { -0.5f, 0.42f },
+		{ -0.5f, 0.22f }, { 0.5f, 0.22f }, { 0.5f, 0 } };
+	float h = 3200 * s, w = 2200 * s;
+	if (h < 150) { line(x, y, x, y + h, 60); return; }
+	box(x - w * 0.5f, y, x + w * 0.5f, y + h);
+	int n = h > 800 ? (int)(sizeof bu / sizeof bu[0]) : 9;      /* far: the outline only */
+	for (int i = 1; i < n; i++)
+		line(x + bu[i - 1][0] * w, y + bu[i - 1][1] * h, x + bu[i][0] * w, y + bu[i][1] * h, 85);
+	g_text(x, y + 0.52f * h, "SOUTHERNMOST", (int)(1.2f * s), 100);
 }
