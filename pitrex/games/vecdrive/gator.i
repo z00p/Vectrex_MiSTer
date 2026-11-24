@@ -15,7 +15,9 @@
    KEYS FINISH: a lighthouse with a sweeping beam and a schooner, palms, stilt houses, boats, mile markers counting
    down to the southernmost buoy on the last straight.
    HURRICANE RUN: a storm, no sun: a low cloud base, lightning, driving rain, palms bent over by the wind, boarded-up
-   shacks and EVAC ROUTE signs. */
+   shacks and EVAC ROUTE signs.
+   SKYLINE NIGHT: downtown under the moon, towers and a mast with a blinking beacon, street lamps, office towers, palms,
+   billboards with their own gags, and the underpass. */
 
 #define G_SUN_R     5600.0f       /* sun radius */
 #define G_SUN_UP     900.0f       /* its centre above the horizon */
@@ -312,7 +314,7 @@ static int g_sky_light(float cx)
 	g_tick++;
 	float w = g_look_w(LK_CAUSEWAY);
 	if (w > 0.5f) { g_sun(cx, 2 * w - 1); return 1; }
-	if (g_look_w(LK_NEONST) + g_look_w(LK_COASTER) > 0.5f) { g_moon(cx); return 1; }   /* the neon route: night */
+	if (g_look_w(LK_NEONST) + g_look_w(LK_COASTER) + g_look_w(LK_SKYLINE) > 0.5f) { g_moon(cx); return 1; }   /* the neon route: night */
 	if (g_look_w(LK_STORM) > 0.5f) return 1;                    /* the storm hides the sun */
 	return 0;
 }
@@ -776,4 +778,47 @@ static void draw_bentpalm(float x, float y, float s)
 		line(px, py, px + fr[k][0] * fl, py + (fr[k][1] + flap) * fl, 70);
 		line(px + fr[k][0] * fl, py + (fr[k][1] + flap) * fl, px, py, 70);
 	}
+}
+
+/* ---- SKYLINE NIGHT: downtown after dark under the moon. A skyline of towers, spires and a mast with a blinking red
+   beacon; street lamps, office towers, palms and billboards with their own gags by the road; the underpass. ---- */
+#define G_MAST_X      101         /* the mast, in the skyline's units of 160 */
+#define G_BEACON       25         /* frames on, then off */
+
+/* horizon, units of 160: towers with stepped, spired and slanted tops, the mast on the tallest; one path. Kept to 36
+   points: on the cart the first version (46 points, two lines of gags up to 24 letters, objects every 4 segments)
+   reached 32,052 (gate 30,300) all through the phase, whenever a billboard came near */
+static void g_sky_skyline(float f)
+{
+	static const short sk_x[] = { 0, 6, 6, 12, 12, 16, 16, 22, 24, 26, 26, 34, 34, 40, 40, 58, 58, 64, 64, 86, 86, 96, 96, 100, 101, 102, 106, 106, 114, 114, 122, 126, 130, 148, 148, 160 };
+	static const short sk_h[] = { 400, 400, 1800, 1800, 2600, 2600, 1600, 1600, 3400, 1600, 1200, 1200, 2900, 2900, 1100, 1100, 3200, 3700, 1400, 1400, 2800, 2800, 4000, 4000, 5600, 4000, 4000, 1900, 1900, 2700, 2700, 3300, 2700, 2700, 400, 400 };
+	ridge(sk_x, sk_h, (int)(sizeof sk_x / sizeof sk_x[0]), 160, 50, f);
+	int b = (int)(110 * f);
+	if (b < 8 || (g_tick / G_BEACON & 1)) return;
+	for (int rep = -1; rep <= 1; rep++) {                       /* the beacon: a small cross on the mast top */
+		float x = -SKY_SPAN / 2 - sky_off + rep * SKY_SPAN + G_MAST_X * (SKY_SPAN / 160), y = hz + 5600;
+		if (x < SCR_L || x > SCR_R) continue;
+		sline(x - 180, y, x + 180, y, b);
+	}
+}
+
+/* billboard set back from the road: up the left leg, along the foot of the board, round it, back along its foot to the
+   right leg and down, one path; its gag on it when near, short: on the cart text costs by the letter */
+static void draw_billboard(float x, float y, float s, unsigned which)
+{
+	static const char *gag[][2] = { { "GATOR LAW", "WE SUE" }, { "BAIL", "OPEN LATE" }, { "DIVORCE", "DRIVE IN" } };
+	float w = 2600 * s, by = y + 1500 * s, bh = 1300 * s, lx = x - 0.6f * w, rx = x + 0.6f * w;
+	if (bh < 120) { line(x - w, by, x + w, by, 55); return; }
+	box(x - w, y, x + w, by + bh);
+	line(lx, y, lx, by, 60);
+	line(lx, by, x + w, by, 80);
+	line(x + w, by, x + w, by + bh, 80);
+	line(x + w, by + bh, x - w, by + bh, 80);
+	line(x - w, by + bh, x - w, by, 80);
+	line(x - w, by, rx, by, 80);
+	line(rx, by, rx, y, 60);
+	int size = (int)(1.3f * s);
+	const char *const *g = gag[which % 3];
+	g_text(x, by + bh * 0.7f, g[0], size, 100);
+	g_text(x, by + bh * 0.3f, g[1], size, 100);
 }
