@@ -109,7 +109,7 @@ void v_printString(int8_t x, int8_t y, char *string, uint8_t textSize, uint8_t b
 /* looks: VecDrive's themes, which also own the sky silhouettes, road shapes and roadside styles */
 enum { SEA, DESERT, CITY, FOREST, CANYON, ALPINE, LAKESIDE, VOLCANO, NEON,
 #ifdef VD_EDITION_GATOR
-       LK_CAUSEWAY, LK_GLADES, LK_NEONST, LK_OVERSEAS, LK_SPACE, LK_COASTER, LK_KEYS, LK_STORM, LK_SKYLINE,   /* Gator Highway's own looks */
+       LK_CAUSEWAY, LK_GLADES, LK_NEONST, LK_OVERSEAS, LK_SPACE, LK_COASTER, LK_KEYS, LK_STORM, LK_SKYLINE, LK_CASINO,   /* Gator Highway's own looks */
 #endif
        N_LOOKS };
 #ifdef VD_EDITION_GATOR
@@ -120,7 +120,7 @@ static const char *theme_name[N_THEMES] = {
 	"HURRICANE RUN", "KEYS FINISH", "SKYLINE NIGHT", "CASINO MILE"
 };
 static const unsigned char th_look[N_THEMES] = {
-	LK_CAUSEWAY, LK_GLADES, LK_NEONST, LK_OVERSEAS, LK_SPACE, LK_COASTER, LK_STORM, LK_KEYS, LK_SKYLINE, NEON
+	LK_CAUSEWAY, LK_GLADES, LK_NEONST, LK_OVERSEAS, LK_SPACE, LK_COASTER, LK_STORM, LK_KEYS, LK_SKYLINE, LK_CASINO
 };
 #define LOOK(t) (th_look[t])
 #define G_BUOY_BACK 20            /* KEYS FINISH: the southernmost buoy, segments before the end of the approach straight */
@@ -136,7 +136,7 @@ enum { OBJ_NONE, OBJ_PALM, OBJ_ROUND, OBJ_CACTUS, OBJ_ROCK, OBJ_LAMP, OBJ_PINE, 
        OBJ_TOWER, OBJ_FORKSIGN, OBJ_FINISH, OBJ_CHECK, OBJ_PORTAL,
 #ifdef VD_EDITION_GATOR
        OBJ_PELICAN, OBJ_BOAT, OBJ_MANGROVE, OBJ_GATOR, OBJ_AIRBOAT, OBJ_DECO, OBJ_MOTEL, OBJ_FLAMINGO,
-       OBJ_MARKER, OBJ_MILEPOST, OBJ_ROCKET, OBJ_DISH, OBJ_XING, OBJ_LOOP, OBJ_WHEEL, OBJ_HANDS, OBJ_BUOY, OBJ_BENTPALM, OBJ_EVAC, OBJ_BILLBOARD,
+       OBJ_MARKER, OBJ_MILEPOST, OBJ_ROCKET, OBJ_DISH, OBJ_XING, OBJ_LOOP, OBJ_WHEEL, OBJ_HANDS, OBJ_BUOY, OBJ_BENTPALM, OBJ_EVAC, OBJ_BILLBOARD, OBJ_CASINO, OBJ_CLUB, OBJ_SLEAZE,
 #endif
 };
 #define OBJ_GANTRY(o) ((o) == OBJ_FORKSIGN || (o) == OBJ_FINISH || (o) == OBJ_CHECK || (o) == OBJ_PORTAL)
@@ -301,6 +301,7 @@ static const struct { const spec_t *s; int n; } th_spec[N_LOOKS] = {
 	{ SPECS(sp_keys) },           /* LK_KEYS */
 	{ SPECS(sp_storm) },          /* LK_STORM */
 	{ SPECS(sp_city) },           /* LK_SKYLINE: the city's roads, as before */
+	{ SPECS(sp_neon) },           /* LK_CASINO: the neon night's roads, as before */
 #endif
 };
 
@@ -330,6 +331,7 @@ static const struct { unsigned char spacing, n, kind[5]; signed char dash, kerb;
 	/* KEYS     */ { 5, 5, { OBJ_PALM, OBJ_HUT, OBJ_MILEPOST, OBJ_PALM, OBJ_BOAT }, 3, -1, 1 },   /* hut = stilt house */
 	/* STORM    */ { 5, 5, { OBJ_BENTPALM, OBJ_EVAC, OBJ_HUT, OBJ_BENTPALM, OBJ_GRASS }, 3, 7, 1 },   /* hut = boarded-up shack */
 	/* SKYLINE  */ { 5, 5, { OBJ_LAMP, OBJ_TOWER, OBJ_PALM, OBJ_BILLBOARD, OBJ_TOWER }, 3, 7, 1 },   /* 5: CITY's 4 with the billboards was over on the cart */
+	/* CASINO   */ { 6, 5, { OBJ_PALM, OBJ_CASINO, OBJ_SLEAZE, OBJ_CLUB, OBJ_PALM }, 3, 7, 1 },   /* 6: 5 was over on the cart */
 #endif
 };
 
@@ -347,7 +349,9 @@ static unsigned char obj_lat(int obj, int k)
 	if (obj == OBJ_XING) return 0;
 	if (obj == OBJ_LOOP || obj == OBJ_WHEEL) return 2;   /* rides stand back */
 	if (obj == OBJ_HANDS || obj == OBJ_EVAC) return 0;
-	if (obj == OBJ_BILLBOARD) return 1;                  /* near enough to read */
+	if (obj == OBJ_BILLBOARD || obj == OBJ_CLUB) return 1;   /* near enough to read */
+	if (obj == OBJ_CASINO) return 2;
+	if (obj == OBJ_SLEAZE) return 0;
 #endif
 	return (unsigned char)((k * 2) % 3);
 }
@@ -431,6 +435,8 @@ static void build_phase(int theme, int prev_t, int phase)
 		seg_t *b = &seg[fork_start - G_BUOY_BACK];
 		b->obj = OBJ_BUOY; b->side = 1; b->lat = 1;
 	}
+	if (LOOK(theme) == LK_CASINO)                        /* the run-in to the finish under its marquee: clear */
+		for (int i = nseg - 40; i < nseg - 4; i++) if (seg[i].obj != OBJ_FINISH) seg[i].obj = OBJ_NONE;
 #else
 	else seg[nseg - 12].obj = OBJ_FINISH;
 #endif
@@ -763,6 +769,9 @@ static void sky_theme(int th, float f)
 		break;
 	case LK_SKYLINE:
 		g_sky_skyline(f);
+		break;
+	case LK_CASINO:
+		g_sky_casino(f);
 		break;
 #endif
 	}
@@ -1284,7 +1293,11 @@ static void draw_object(const seg_t *sg, float cx, float sy, float s, float hw)
 	float d = sg->fork, o = sg->side * hw;
 	switch (sg->obj) {
 	case OBJ_FORKSIGN: draw_gantry(cx, sy, s, hw, 0); return;
+#ifdef VD_EDITION_GATOR
+	case OBJ_FINISH:   draw_gantry(cx, sy, s, hw, 1); if (LOOK(sg->theme) == LK_CASINO) g_marquee(cx, sy, s, hw); return;
+#else
 	case OBJ_FINISH:   draw_gantry(cx, sy, s, hw, 1); return;
+#endif
 	case OBJ_CHECK:    draw_gantry(cx, sy, s, hw, 2); return;
 	case OBJ_PORTAL:   draw_portal(cx, sy, s, hw, sg->theme); return;
 	default: break;
@@ -1332,6 +1345,9 @@ static void draw_object(const seg_t *sg, float cx, float sy, float s, float hw)
 	case OBJ_BENTPALM: draw_bentpalm(x, sy, s); break;
 	case OBJ_EVAC:     draw_board(lx, sy, s, "EVAC", "ROUTE"); break;
 	case OBJ_BILLBOARD: draw_billboard(x + o * 0.4f, sy, s, hsh((unsigned)(sg - seg))); break;
+	case OBJ_CASINO:   draw_casino(x + o * 1.0f, sy, s, hsh((unsigned)(sg - seg))); break;
+	case OBJ_CLUB:     draw_club(x, sy, s, hsh((unsigned)(sg - seg))); break;
+	case OBJ_SLEAZE:   draw_sleaze(lx, sy, s, hsh((unsigned)(sg - seg))); break;
 	case OBJ_BUOY:     draw_buoy(x, sy, s); break;
 #endif
 	case OBJ_TOWER:    draw_tower(x + o * 1.2f, sy, s, hsh((unsigned)(sg - seg))); break;   /* further back: near, a tower's long

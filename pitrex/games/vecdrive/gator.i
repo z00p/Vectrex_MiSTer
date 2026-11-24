@@ -17,7 +17,10 @@
    HURRICANE RUN: a storm, no sun: a low cloud base, lightning, driving rain, palms bent over by the wind, boarded-up
    shacks and EVAC ROUTE signs.
    SKYLINE NIGHT: downtown under the moon, towers and a mast with a blinking beacon, street lamps, office towers, palms,
-   billboards with their own gags, and the underpass. */
+   billboards with their own gags, and the underpass.
+   CASINO MILE (the finale): casino towers, a fake volcano that erupts and searchlights in the sky; casino hotels with
+   pulsing neon, a club sign with a kicking neon showgirl, sleazy kerb boards, palms, and a JACKPOT! marquee over the
+   finish. */
 
 #define G_SUN_R     5600.0f       /* sun radius */
 #define G_SUN_UP     900.0f       /* its centre above the horizon */
@@ -314,7 +317,7 @@ static int g_sky_light(float cx)
 	g_tick++;
 	float w = g_look_w(LK_CAUSEWAY);
 	if (w > 0.5f) { g_sun(cx, 2 * w - 1); return 1; }
-	if (g_look_w(LK_NEONST) + g_look_w(LK_COASTER) + g_look_w(LK_SKYLINE) > 0.5f) { g_moon(cx); return 1; }   /* the neon route: night */
+	if (g_look_w(LK_NEONST) + g_look_w(LK_COASTER) + g_look_w(LK_SKYLINE) + g_look_w(LK_CASINO) > 0.5f) { g_moon(cx); return 1; }   /* the neon route: night */
 	if (g_look_w(LK_STORM) > 0.5f) return 1;                    /* the storm hides the sun */
 	return 0;
 }
@@ -821,4 +824,121 @@ static void draw_billboard(float x, float y, float s, unsigned which)
 	const char *const *g = gag[which % 3];
 	g_text(x, by + bh * 0.7f, g[0], size, 100);
 	g_text(x, by + bh * 0.3f, g[1], size, 100);
+}
+
+/* ---- CASINO MILE: the finale, the strip at night. Casino towers, a fake volcano that erupts now and then and two
+   searchlights sweeping the sky; by the road casino hotels with pulsing neon bands and their names, a club sign with a
+   neon showgirl kicking, sleazy boards at the kerb and palms; the finish gantry under a flashing JACKPOT! marquee.
+   Neon moves by brightness and by moving a point, never by adding lines. Everything is our own: no real casino names,
+   shapes or signs. ---- */
+#define G_ERUPT_EVERY 600         /* frames: 12 s */
+#define G_ERUPT_LEN    90
+#define G_VOLC_X       47         /* the crater, in the skyline's units of 160 */
+
+/* horizon, units of 160: casino towers (a curved top, a tiered one, a slab), the volcano with its crater, a sign pylon
+   and more towers; one path. Then the searchlights and, now and then, the eruption */
+static void g_sky_casino(float f)
+{
+	static const short cs_x[] = { 0, 8, 8, 10, 13, 16, 18, 18, 24, 24, 27, 27, 33, 33, 36, 46, 48, 58, 62, 62, 63, 63,
+		66, 72, 72, 84, 84, 92, 92, 104, 104, 112, 118, 124, 124, 134, 134, 160 };
+	static const short cs_h[] = { 300, 300, 3200, 3700, 3900, 3700, 3200, 900, 900, 2600, 2600, 3300, 3300, 600, 600,
+		2200, 2200, 500, 500, 4600, 4600, 500, 500, 500, 2800, 2800, 1700, 1700, 3600, 3600, 1200, 1200, 2900, 1200,
+		2000, 2000, 300, 300 };
+	ridge(cs_x, cs_h, (int)(sizeof cs_x / sizeof cs_x[0]), 160, 50, f);
+	int b = (int)(40 * f);
+	if (b < 8) return;
+	for (int k = 0; k < 2; k++) {                               /* searchlights from behind the towers, crossing */
+		float a = 0.45f * sinf(g_tick * 0.021f + k * 2.2f), bx = (k ? 0.3f : -0.35f) * (SCR_R - SCR_L);
+		sline(bx, hz + 400, bx + 16000 * sinf(a), hz + 400 + 16000 * cosf(a), b);
+	}
+	unsigned t = g_tick % G_ERUPT_EVERY;
+	if (t >= G_ERUPT_LEN) return;
+	float p = (float)t / G_ERUPT_LEN, up = 4000 * sinf(PI * p);   /* the fountain rises and falls back */
+	int lb = (int)((g_tick & 2 ? 110 : 85) * f);
+	static const float tip[4][2] = { { -0.8f, 0.6f }, { -0.25f, 1 }, { 0.3f, 0.9f }, { 0.85f, 0.55f } };
+	for (int rep = -1; rep <= 1; rep++) {                       /* lava in one path: out to each tip and back */
+		float x = -SKY_SPAN / 2 - sky_off + rep * SKY_SPAN + G_VOLC_X * (SKY_SPAN / 160), y = hz + 2200;
+		if (x < SCR_L - 3000 || x > SCR_R + 3000) continue;
+		for (int i = 0; i < 4; i++) {
+			float tx = x + tip[i][0] * 2600 * p, ty = y + tip[i][1] * up;
+			sline(x, y, tx, ty, lb);
+			sline(tx, ty, x, y, lb);
+		}
+	}
+}
+
+/* casino hotel, set back: the slab with a rounded crown in one path, a neon band across its front pulsing, and its
+   name on it when near (short: on the cart text costs by the letter) */
+static void draw_casino(float x, float y, float s, unsigned v)
+{
+	static const char *name[] = { "LUCKY 7", "GOLD GATOR", "JACKPOT" };
+	float h = 7600 * s * (0.85f + 0.1f * (float)(v % 3)), w = 1900 * s, c = h * 0.88f;
+	if (h < 200) { line(x, y, x, y + h, 60); return; }
+	box(x - w, y, x + w, y + h);
+	line(x - w, y, x - w, y + c, 75);
+	float px = x - w, py = y + c;
+	for (int k = 1; k <= 6; k++) {                              /* the crown, a half dome */
+		float a = PI - PI * k / 6, qx = x + w * cosf(a), qy = y + c + (h - c) * sinf(a);
+		line(px, py, qx, qy, 75);
+		px = qx; py = qy;
+	}
+	line(x + w, y + c, x + w, y, 75);
+	if (h < 2500) return;
+	int band = (g_tick / 10 + v) & 1 ? 120 : 70;                 /* one band, all of it at one level: one change */
+	line(x + w, y + h * 0.3f, x - w, y + h * 0.3f, band);
+	line(x - w, y + h * 0.3f, x - w, y + h * 0.36f, band);
+	line(x - w, y + h * 0.36f, x + w, y + h * 0.36f, band);
+	g_text(x, y + h * 0.6f, name[v % 3], (int)(1.4f * s), 100);
+}
+
+/* the club pole sign: the pole, the board, and on it a neon showgirl, her outline in one path: one arm up, a plume, and
+   a high kick that comes and goes; one cheeky line under the board when near. Retro roadside neon, nothing explicit.
+   On the cart she is 19 points and only on the nearer signs: the first outline (33 points, on every sign in view) took
+   the finale to 32,838 (gate 30,300) */
+static void draw_club(float x, float y, float s, unsigned v)
+{
+	static const char *line1[] = { "GENTS CLUB", "NUDE ISH" };
+	float h = 4200 * s, bw = 1100 * s, bh = 1700 * s, by = y + h - bh;
+	if (h < 150) { line(x, y, x, y + h, 55); return; }
+	box(x - bw, y, x + bw, y + h);
+	line(x, y, x, by, 55);                                      /* pole, then round the board */
+	line(x, by, x + bw, by, 90);
+	line(x + bw, by, x + bw, y + h, 90);
+	line(x + bw, y + h, x - bw, y + h, 90);
+	line(x - bw, y + h, x - bw, by, 90);
+	line(x - bw, by, x, by, 90);
+	if (h < 2000) return;                                       /* far: the board alone */
+	int kick = (g_tick / 12) & 1;
+	static const float up[3][2] = { { 0.36f, 0.76f }, { 0.41f, 0.82f }, { 0.16f, 0.65f } },
+		down[3][2] = { { 0.07f, 0.02f }, { 0.13f, 0 }, { 0.09f, 0.26f } };
+	const float (*l2)[2] = kick ? up : down;                        /* the same point count either way: same cost */
+	const float g[][2] = { { -0.1f, 0 }, { -0.02f, 0 }, { -0.03f, 0.25f }, { 0.02f, 0.42f },   /* front of the standing leg */
+		{ l2[0][0], l2[0][1] }, { l2[1][0], l2[1][1] }, { l2[2][0], l2[2][1] },        /* the other leg, kicking or down */
+		{ 0.06f, 0.55f }, { 0.13f, 0.67f }, { 0.05f, 0.75f }, { 0.16f, 0.97f }, { 0.04f, 0.83f },   /* hip, bust, the raised arm */
+		{ 0.07f, 0.9f }, { -0.07f, 1 }, { -0.04f, 0.86f },                            /* face, the plume */
+		{ -0.07f, 0.74f }, { -0.12f, 0.48f }, { -0.08f, 0.25f }, { -0.1f, 0 } };      /* the back and down the leg */
+	for (unsigned i = 1; i < sizeof g / sizeof g[0]; i++)
+		line(x + g[i - 1][0] * 2 * bw, by + 0.08f * bh + g[i - 1][1] * 0.84f * bh,
+		     x + g[i][0] * 2 * bw, by + 0.08f * bh + g[i][1] * 0.84f * bh, 110);
+	g_text(x, by - 0.3f * bh, line1[v % 2], (int)(1.3f * s), 100);
+}
+
+/* sleazy boards at the kerb */
+static void draw_sleaze(float x, float y, float s, unsigned v)
+{
+	static const char *gag[][2] = { { "NO TELL", "MOTEL" }, { "PAWN", "NO QUESTIONS" }, { "GATOR", "WRESTLING" },
+		{ "BAIL", "BONDS" } };
+	draw_board(x, y, s, gag[v % 4][0], gag[v % 4][1]);
+}
+
+/* the JACKPOT! marquee over the finish gantry: a board on the beam, flashing all at once, its word when near */
+static void g_marquee(float cx, float sy, float s, float hw)
+{
+	float hh = 4200 * s, l = cx - hw * 1.15f, r = cx + hw * 1.15f, top = sy + hh * 1.45f;
+	if (hh < 250 || s > 2.4f) return;
+	int b = (g_tick / 6) & 1 ? 127 : 80;
+	line(l, sy + hh, l, top, b);
+	line(l, top, r, top, b);
+	line(r, top, r, sy + hh, b);
+	g_text(cx, sy + hh * 1.22f, "JACKPOT!", (int)(1.6f * s), 120);
 }
