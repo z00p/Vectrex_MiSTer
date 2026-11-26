@@ -2127,17 +2127,33 @@ static void debug_jump(int p, int pos, int at)
 #ifndef VD_AUTO_DIR
 #define VD_AUTO_DIR 0
 #endif
+#ifdef VD_AUTO_TOUR
+/* dev build for filming: each race takes the next route (fork after phase 1, 2, 3; 0 left, 1 right),
+   so four races show every theme: Gator all left (glades, Overseas, Keys), all right (neon, coaster,
+   skyline), left left right (hurricane), left right right (Space Coast) */
+static const unsigned char tour[4][3] = { { 0, 0, 0 }, { 1, 1, 1 }, { 0, 0, 1 }, { 0, 1, 1 } };
+static const char *const tour_name[4] = { "AUTO ROUTE 1 OF 4", "AUTO ROUTE 2 OF 4", "AUTO ROUTE 3 OF 4", "AUTO ROUTE 4 OF 4" };
+static int tour_n = -1;
+#define AUTO_DIR tour[tour_n & 3][ph >= 1 && ph <= 3 ? ph - 1 : 0]
+#else
+#define AUTO_DIR VD_AUTO_DIR
+#endif
 static void bot(void)
 {
 	static int wait;
+#ifdef VD_AUTO_TOUR
+	static int last = -1;
+	if (state == COUNTDOWN && last != COUNTDOWN) { tour_n++; show_banner(tour_name[tour_n & 3], 140); }
+	last = state;
+#endif
 	if (state != RACE) {                             /* start the next race (a press every second) */
 		if (++wait % 50 == 0) currentButtonState |= 0x01;
 		return;
 	}
 	int base = (int)(pos_z / SEG_LEN);
 	const seg_t *cs = get_seg(base);
-	float tx = (VD_AUTO_DIR ? 1.0f : -1.0f) * get_seg(base + (cs->fork > FORK_DMAX ? 0 : 4))->fork;   /* (riding the bend apart: here) */
-	if (ph < FORK_PHASES && base > fork_start - 150 && fabsf(tx) < 0.7f) tx = (VD_AUTO_DIR ? 0.7f : -0.7f);   /* pre-position */
+	float tx = (AUTO_DIR ? 1.0f : -1.0f) * get_seg(base + (cs->fork > FORK_DMAX ? 0 : 4))->fork;   /* (riding the bend apart: here) */
+	if (ph < FORK_PHASES && base > fork_start - 150 && fabsf(tx) < 0.7f) tx = (AUTO_DIR ? 0.7f : -0.7f);   /* pre-position */
 	for (int i = 0; i < N_CARS; i++) {
 		float rel = cars[i].z - pos_z;
 		if (rel > 0 && rel < SEG_LEN * 26 && fabsf(cars[i].x - tx) < 0.9f) {
