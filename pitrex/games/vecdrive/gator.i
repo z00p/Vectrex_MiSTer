@@ -37,9 +37,7 @@
      (an earlier, heavier build: dropping the posts took it from 31,805 to 30,739)
    Other choices: a lighter boat (hull and sail, 4 lines), no key palm on the horizon (saved only about 50), or
    accept a rare dropped frame. Whatever is chosen here applies to the cart only; PiTrex has room to spare. */
-#ifdef VD_UVMC2
-/* TODO(human) */
-#endif
+/* No cart-only override yet: the cart uses the settings below (see the Gator brief). */
 #ifndef G_POST_FAR
 #define G_POST_FAR      12        /* posts only this close */
 #endif
